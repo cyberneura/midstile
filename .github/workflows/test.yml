@@ -1,0 +1,46 @@
+name: Test
+
+# Builds the app and runs the MidstileCore tests on macOS. This is the only
+# place Midstile is compiled before it reaches a Mac: the agents that write
+# much of the code run on Linux hosts without a Swift toolchain for AppKit.
+#
+# Release packaging (signing, notarization, dmg) is not set up yet, so there is
+# deliberately no job here that needs secrets.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Show the toolchain
+        run: swift --version
+
+      - name: Check third-party notices are up to date
+        run: scripts/generate-third-party-notices.sh --check
+
+      # Builds the app target as well, which the tests never compile.
+      - name: Build
+        run: swift build
+
+      - name: Run tests
+        run: swift test

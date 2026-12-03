@@ -1,0 +1,188 @@
+import AppKit
+import ApplicationServices
+import os
+
+let logger = Logger(subsystem: "com.cyberneura.midstile", category: "midstile")
+
+/// Thin, defensive wrappers over the Accessibility C API. Every call checks its
+/// error and turns a failure into nil or false: an app that is busy, hung, or
+/// quitting must never take Midstile down with it.
+enum AX {
+    /// How long a single AX call may wait for the target app. The default is
+    /// six seconds, which a hung app would turn into a frozen menu bar.
+    static let messagingTimeout: Float = 0.5
+
+    /// Whether Midstile may use the Accessibility API. With `prompt`, macOS
+    /// shows its "would like to control this computer" dialog when it may not.
+    static func isTrusted(prompt: Bool) -> Bool {
+        // The key's value is spelled out: the kAXTrustedCheckOptionPrompt
+        // global is a mutable C variable that strict concurrency rejects.
+        let options = ["AXTrustedCheckOptionPrompt": prompt] as CFDictionary
+        return AXIsProcessTrustedWithOptions(options)
+    }
+
+    static func application(_ pid: pid_t) -> AXUIElement {
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        return element
+    }
+
+    static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        guard error == .success else { return nil }
+        return value
+    }
+
+    static func string(_ element: AXUIElement, _ name: String) -> String? {
+        attribute(element, name) as? String
+    }
+
+    static func bool(_ element: AXUIElement, _ name: String) -> Bool? {
+        guard let value = attribute(element, name) else { return nil }
+        if let number = value as? NSNumber { return number.boolValue }
+        return nil
+    }
+
+    static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
+        guard let value = attribute(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        return (value as! AXUIElement)
+    }
+
+    static func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
+        guard let value = attribute(element, name), CFGetTypeID(value) == CFArrayGetTypeID() else {
+            return []
+        }
+        let array = value as! CFArray
+        var result: [AXUIElement] = []
+        for index in 0..<CFArrayGetCount(array) {
+            guard let raw = CFArrayGetValueAtIndex(array, index) else { continue }
+            let item = Unmanaged<CFTypeRef>.fromOpaque(raw).takeUnretainedValue()
+            if CFGetTypeID(item) == AXUIElementGetTypeID() {
+                result.append(item as! AXUIElement)
+            }
+        }
+        return result
+    }
+
+    static func children(_ element: AXUIElement) -> [AXUIElement] {
+        elements(element, kAXChildrenAttribute as String)
+    }
+
+    @discardableResult
+    static func set(_ element: AXUIElement, _ name: String, _ value: CFTypeRef) -> Bool {
+        AXUIElementSetAttributeValue(element, name as CFString, value) == .success
+    }
+
+    @discardableResult
+    static func perform(_ element: AXUIElement, _ action: String) -> Bool {
+        AXUIElementPerformAction(element, action as CFString) == .success
+    }
+}
+
+/// One window of another app, addressed through Accessibility. Positions and
+/// sizes are in AX coordinates (top-left origin of the primary display).
+struct AXWindow {
+    let element: AXUIElement
+    let pid: pid_t
+
+    var frame: CGRect? {
+        guard let positionValue = AX.attribute(element, kAXPositionAttribute as String),
+              let sizeValue = AX.attribute(element, kAXSizeAttribute as String),
+              CFGetTypeID(positionValue) == AXValueGetTypeID(),
+              CFGetTypeID(sizeValue) == AXValueGetTypeID()
+        else { return nil }
+        var position = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &position),
+              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
+        else { return nil }
+        return CGRect(origin: position, size: size)
+    }
+
+    /// Moves and resizes the window. The size is set before and after the
+    /// position: shrinking first lets a window that is moving to a smaller
+    /// display get there (apps refuse a position that would leave a large
+    /// window hanging off every display), and setting it again afterwards
+    /// applies the size the old display may have clamped.
+    @discardableResult
+    func setFrame(_ rect: CGRect) -> Bool {
+        var position = rect.origin
+        var size = rect.size
+        guard let positionValue = AXValueCreate(.cgPoint, &position),
+              let sizeValue = AXValueCreate(.cgSize, &size)
+        else { return false }
+        AX.set(element, kAXSizeAttribute as String, sizeValue)
+        let moved = AX.set(element, kAXPositionAttribute as String, positionValue)
+        let resized = AX.set(element, kAXSizeAttribute as String, sizeValue)
+        if !moved || !resized {
+            logger.info("setFrame partly failed (moved: \(moved, privacy: .public), resized: \(resized, privacy: .public))")
+        }
+        return moved || resized
+    }
+
+    var isMinimized: Bool {
+        AX.bool(element, kAXMinimizedAttribute as String) ?? false
+    }
+
+    /// A normal document or app window, as opposed to a panel, sheet, popover,
+    /// or the invisible helper windows many apps keep around.
+    var isStandard: Bool {
+        AX.string(element, kAXSubroleAttribute as String) == (kAXStandardWindowSubrole as String)
+    }
+
+    /// AXFullScreen is not in the AX headers but every AppKit window has it.
+    static let fullScreenAttribute = "AXFullScreen"
+
+    var isFullScreen: Bool {
+        AX.bool(element, Self.fullScreenAttribute) ?? false
+    }
+
+    @discardableResult
+    func setFullScreen(_ on: Bool) -> Bool {
+        let value: CFBoolean = on ? kCFBooleanTrue! : kCFBooleanFalse!
+        return AX.set(element, Self.fullScreenAttribute, value)
+    }
+
+    /// Brings the window to the front of its app and makes it the main window,
+    /// which the Window menu items act on.
+    func raise() {
+        let yes: CFBoolean = kCFBooleanTrue!
+        AX.set(element, kAXMainAttribute as String, yes)
+        AX.perform(element, kAXRaiseAction as String)
+    }
+
+    /// The window the user is working in: the focused window of the app, or
+    /// its main window, or failing both its first standard window.
+    static func focused(pid: pid_t) -> AXWindow? {
+        let app = AX.application(pid)
+        if let window = AX.element(app, kAXFocusedWindowAttribute as String) {
+            return AXWindow(element: window, pid: pid)
+        }
+        if let window = AX.element(app, kAXMainWindowAttribute as String) {
+            return AXWindow(element: window, pid: pid)
+        }
+        return windows(pid: pid).first { $0.isStandard && !$0.isMinimized }
+    }
+
+    static func windows(pid: pid_t) -> [AXWindow] {
+        AX.elements(AX.application(pid), kAXWindowsAttribute as String).map { AXWindow(element: $0, pid: pid) }
+    }
+
+    /// Standard, unminimized windows of every visible regular app other than
+    /// Midstile itself, with their frames.
+    static func allStandardWindows() -> [(window: AXWindow, frame: CGRect)] {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        var result: [(window: AXWindow, frame: CGRect)] = []
+        for app in NSWorkspace.shared.runningApplications
+        where app.activationPolicy == .regular && !app.isHidden && app.processIdentifier != ownPID {
+            for window in windows(pid: app.processIdentifier) where window.isStandard && !window.isMinimized {
+                guard let frame = window.frame, frame.width > 0, frame.height > 0 else { continue }
+                result.append((window, frame))
+            }
+        }
+        return result
+    }
+}

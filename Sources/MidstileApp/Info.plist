@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Linked into the bare executable (see linkerSettings in Package.swift) so that
+  `swift run midstile-app` still comes up as an agent instead of a Dock app.
+  Development only.
+
+  What a user's Mac reads is packaging/Info.plist, the one make-app.sh puts in
+  Midstile.app. This file deliberately carries no version.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Midstile</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.cyberneura.midstile</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>
