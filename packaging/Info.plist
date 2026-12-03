@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The Info.plist for the built app. scripts/make-app.sh copies this in with
+  the version placeholder replaced by the contents of VERSION.
+
+  A SwiftPM executable has no Info.plist of its own, so everything macOS reads
+  about the app comes from here: its identity and the LSUIElement that keeps a
+  menu bar app out of the Dock and the app switcher.
+
+  The Accessibility permission is granted to this bundle identifier (and the
+  code signature), so keep CFBundleIdentifier stable across releases or users
+  have to grant it again.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Midstile</string>
+	<key>CFBundleDisplayName</key>
+	<string>Midstile</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.cyberneura.midstile</string>
+	<key>CFBundleExecutable</key>
+	<string>midstile-app</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__VERSION__</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>
