@@ -1,0 +1,77 @@
+# Midstile
+
+Midstile is a window organizer for macOS 14+, living in the menu bar. It is named after the vertical bar between two window panes: left and right halves, and macOS Split View, are what it is mainly about.
+
+> **Status: 0.1.0, first implementation.** It has only been compiled and unit tested on CI; it has not yet been run on a real Mac. Expect rough edges.
+
+## Features
+
+- **Halves, maximize and full screen** from global shortcuts. Only left half, right half, maximize and full screen — no quarters, by design.
+- **Two ways to make halves:**
+  - *Normal*: Midstile moves and resizes the window to that half of the display's visible area (below the menu bar, beside the Dock).
+  - *Split View*: Midstile presses the frontmost app's own tiling menu item, so macOS itself tiles the window (Split View on full screen, or the native tiling of macOS 15+). This is **best effort**: it looks for these English menu titles, best first —
+    1. Window ▸ Full Screen Tile ▸ Left of Screen / Right of Screen (macOS 15+)
+    2. Window ▸ Tile Window to Left of Screen / Right of Screen (macOS 13–14)
+    3. Window ▸ Move & Resize ▸ Left / Right (macOS 15+, tiling without full screen)
+
+    If none is found (non-AppKit apps, apps without a standard Window menu, or a non-English system language), it falls back to the normal half and writes a line to the log.
+- **Move a window to another display**, keeping its relative position and size. This also works for **full-screen windows**: Midstile takes the window out of full screen, waits for macOS to report it has left, moves it, and puts it back into full screen on the new display. Displays are ordered left to right, then top to bottom, and next/previous wraps around.
+- **Left + right Command menu**: press both Command keys together (and nothing else) to open a menu at the mouse pointer with every action. The action applies to the window that was frontmost before the menu opened.
+- **Rescue off-screen windows**: windows with less than half of their area on any display (typically left behind by an unplugged monitor) are brought to the centre of the main display, shrunk if they are larger than it.
+- **Tile windows**: one shot — the visible standard windows on the current display are tiled into a grid.
+- **Gentle arrange**: a "weak tiling" that spreads the windows on the current display so they overlap as little as possible, keeping their sizes and staying near where they were. Windows are only shrunk when they cannot fit otherwise.
+
+"The current display" is the display of the focused window, or the one under the mouse pointer when there is no focused window.
+
+## Keyboard shortcuts
+
+All shortcuts are built on ⌃⌥ (Control + Option), on which no macOS default shortcut is based (the system's own tiling shortcuts use Fn + ⌃).
+
+| Action | Shortcut |
+| --- | --- |
+| Left Half | ⌃⌥← |
+| Right Half | ⌃⌥→ |
+| Maximize | ⌃⌥↩ |
+| Toggle Full Screen | ⌃⌥F |
+| Split View Left | ⌃⌥⇧← |
+| Split View Right | ⌃⌥⇧→ |
+| Move to Previous Display | ⌃⌥⌘← |
+| Move to Next Display | ⌃⌥⌘→ |
+| Rescue Off-Screen Windows | ⌃⌥R |
+| Tile Windows | ⌃⌥T |
+| Gentle Arrange | ⌃⌥G |
+| Action menu at the pointer | left ⌘ + right ⌘ |
+
+Shortcuts are not configurable yet. A shortcut another app already holds is skipped (and logged); the action is still available from the menus.
+
+## Permissions
+
+Midstile moves other apps' windows through the Accessibility API, so it needs **System Settings ▸ Privacy & Security ▸ Accessibility**. It asks on first launch, and the menu bar menu has **Open Accessibility Settings…** until access is granted. The left + right Command menu starts working once access is granted (Midstile notices within a couple of seconds; no relaunch needed).
+
+Midstile does not need Screen Recording or Input Monitoring.
+
+## Build
+
+```sh
+swift build                  # debug build
+swift test                   # MidstileCore unit tests
+swift run midstile-app       # runs as a menu bar agent (LSUIElement)
+scripts/make-app.sh          # dist/Midstile.app, universal, ad-hoc signed
+```
+
+A bare `swift run` binary gets its Accessibility permission as whatever launched it (Terminal, for example); `Midstile.app` from `make-app.sh` gets its own entry. An ad-hoc signed build changes its signature on every build, so after rebuilding you may have to remove and re-add Midstile in the Accessibility list.
+
+Midstile uses only Apple frameworks (Foundation, AppKit, CoreGraphics, ApplicationServices, Carbon) and has no package dependencies. `scripts/generate-third-party-notices.sh` regenerates `THIRD-PARTY-NOTICES.txt` and the copy compiled into the app; CI checks they are current.
+
+## Not done yet / future
+
+- Release packaging: Developer ID signing, notarization, dmg, GitHub Releases and a Homebrew cask (see `cyberneura/killdeer` for the pattern to follow).
+- An app icon.
+- Configurable shortcuts and settings.
+- Resident (automatic) tiling that keeps re-tiling as windows open and close.
+- Localized menu titles for the Split View mode.
+- Start at login.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

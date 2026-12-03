@@ -64,7 +64,12 @@ final class GridTilingTests: XCTestCase {
     }
 
     func testTilingTwiceChangesNothing() {
-        let windows = (0..<5).map { CGRect(x: CGFloat($0 * 97 % 500), y: CGFloat(30 + $0 * 61 % 300), width: 400, height: 300) }
+        var windows: [CGRect] = []
+        for index in 0..<5 {
+            let x = CGFloat((index * 97) % 500)
+            let y = CGFloat(30 + (index * 61) % 300)
+            windows.append(CGRect(x: x, y: y, width: 400, height: 300))
+        }
         let once = GridTiling.tile(windows, in: area)
         XCTAssertEqual(GridTiling.tile(once, in: area), once)
     }

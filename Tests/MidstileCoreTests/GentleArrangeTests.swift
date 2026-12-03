@@ -56,8 +56,13 @@ final class GentleArrangeTests: XCTestCase {
     }
 
     func testResultIsInsideTheAreaAndDeterministic() {
-        let windows = (0..<7).map { index in
-            CGRect(x: CGFloat(index * 37 % 600), y: CGFloat(index * 53 % 200), width: CGFloat(200 + index * 20), height: CGFloat(150 + index * 10))
+        var windows: [CGRect] = []
+        for index in 0..<7 {
+            let x = CGFloat((index * 37) % 600)
+            let y = CGFloat((index * 53) % 200)
+            let width = CGFloat(200 + index * 20)
+            let height = CGFloat(150 + index * 10)
+            windows.append(CGRect(x: x, y: y, width: width, height: height))
         }
         let first = GentleArrange.arrange(windows, in: area)
         let second = GentleArrange.arrange(windows, in: area)
