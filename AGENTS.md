@@ -12,9 +12,14 @@ Guidance for people and agents working on Midstile.
 
 Keep new logic in Core whenever it can be expressed without AppKit, and test it there. The app layer should only read windows, ask Core, and write the answer back.
 
-## The compiler is CI
+## Building and checking
 
-Midstile is AppKit/Carbon/Accessibility code, so it only compiles on macOS. The agents that work on this repository run on Linux hosts without a Swift toolchain, so **the `test` job of `.github/workflows/test.yml` (macOS, `swift build` + `swift test`) is the compiler**: push, read the failure (`gh run view <id> --log-failed`), fix, push again. A green CI run means the code compiles and Core's tests pass; it says nothing about runtime behaviour, which needs a real Mac with the Accessibility permission granted.
+Midstile is AppKit/Carbon/Accessibility code, so it only compiles on macOS.
+
+- **On a Mac**: `swift build` and `swift test`. Claude Code's command sandbox blocks the Swift build system's writes (`Operation not permitted` on `manifest.json`, also with `--build-system native` and a scratch path in `$TMPDIR`), so they need the sandbox turned off. `.j-menu.yaml` has entries to run the debug build (optionally with a log stream) and to build and install `/Applications/Midstile.app`.
+- **On Linux** (no Swift toolchain): **the `test` job of `.github/workflows/test.yml` (macOS, `swift build` + `swift test`) is the compiler**: push, read the failure (`gh run view <id> --log-failed`), fix, push again.
+
+A passing build and test run means the code compiles and Core's tests pass; it says nothing about runtime behaviour, which needs a real Mac with the Accessibility permission granted. When logic depends on how macOS reports windows (AX hit tests, the window list, window levels), measure it with a small script before building on it: `swift some.swift` run from a terminal that has the Accessibility permission. AppKit calls such as `NSWindow.windowNumber(at:belowWindowWithWindowNumber:)` need `_ = NSApplication.shared` first, or they return 0.
 
 The package uses swift-tools-version 5.10, so the Swift 5 language mode: concurrency diagnostics are warnings, not errors. Callbacks from C/AppKit that are known to arrive on the main thread hop into main-actor code with `MainActor.assumeIsolated`.
 
