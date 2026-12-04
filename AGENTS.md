@@ -4,8 +4,8 @@ Guidance for people and agents working on Midstile.
 
 ## Layout
 
-- `Sources/MidstileCore/` — pure logic, no AppKit and no Accessibility. Geometry (coordinate conversion, placements, display ordering, moving between displays, clamping), off-screen detection, grid tiling, gentle arrange, the left/right Command chord state machine, the Split View menu title matching, the action list with default shortcuts, and the generated `Licenses.swift`. Everything here is covered by `Tests/MidstileCoreTests`.
-- `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `AppDelegate.swift` owns the status item, the menus and the ⌘+⌘ monitor.
+- `Sources/MidstileCore/` — pure logic, no AppKit and no Accessibility. Geometry (coordinate conversion, placements, display ordering, moving between displays, clamping), off-screen detection, grid tiling, gentle arrange, the left/right Command chord state machine, the decision for the window under the pointer, the Split View menu title matching, the action list with default shortcuts, and the generated `Licenses.swift`. Everything here is covered by `Tests/MidstileCoreTests`.
+- `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `PointerWindow.swift` finds the window under the pointer, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `AppDelegate.swift` owns the status item, the menus and the ⌘+⌘ monitor.
 - `packaging/Info.plist` — the Info.plist of the assembled `Midstile.app`. `Sources/MidstileApp/Info.plist` is a different, development-only file linked into the bare executable so `swift run` behaves as an agent.
 - `scripts/make-app.sh` assembles `dist/Midstile.app`; `scripts/generate-third-party-notices.sh` writes the notices (run it after adding a dependency or changing LICENSE).
 - `VERSION` is the app version (`make-app.sh` writes it into the bundle). There is no release workflow yet.
@@ -34,7 +34,26 @@ A global `NSEvent` monitor for `.flagsChanged` (plus a local one for Midstile's 
 - does not trigger again while both are held; releasing either re-arms it;
 - if another modifier is held together with a Command key, cancels until both Command keys are up.
 
-The menu is popped up on the next run-loop turn (not inside the monitor), Midstile activates itself so the menu takes the keyboard, and the target app (captured before activation) is re-activated before the action runs. The global monitor needs the Accessibility permission; the app installs it once `AXIsProcessTrusted` turns true (polled every 2 s).
+The menu is popped up on the next run-loop turn (not inside the monitor), Midstile activates itself so the menu takes the keyboard, and the app that was frontmost (captured before activation) is re-activated before the action runs. The global monitor needs the Accessibility permission; the app installs it once `AXIsProcessTrusted` turns true (polled every 2 s).
+
+### The chord menu's target window
+
+The chord menu acts on the window under the pointer, captured before the menu opens (`PointerWindow`). The pointer comes from `CGEvent(source: nil).location` (AX coordinates), read once: the menu opens at that point too, even if the pointer moves during the lookup.
+
+The window server's list alone cannot say what is under the pointer: the system keeps invisible, click-through windows over the screen (Notification Center has one covering the primary display on layer 21). Two hit tests that skip click-through windows are asked, and `WindowHitTest.decide` (Core, tested) combines them:
+
+- **Accessibility**: `AXUIElementCopyElementAtPosition`. The element's window is the element itself if it is one, its `AXWindow`, or the nearest window among its parents (over a sheet: the sheet's parent, which is the one to move). Over the menu bar it returns `AXMenuBar` / `AXMenuBarItem`.
+- **Click target**: `NSWindow.windowNumber(at:belowWindowWithWindowNumber:)` gives the window a click would reach, looked up by number in `CGWindowListCopyWindowInfo(.optionOnScreenOnly, .excludeDesktopElements)` for its pid, layer and bounds (no Screen Recording permission needed for these keys). It needs an `NSApplication`; in a bare script it returns 0.
+
+Decision:
+
+0. The pointer on one of Midstile's own windows (About, licenses) means no window, by either hit test: the window hidden behind it is not acted on.
+1. AX found a window: it is the target if its frame contains the pointer, the list has a visible window of that app there (any layer, so panels are targets themselves), and the click target, if any, belongs to the same app (the two disagree only when one is wrong, e.g. AX looking through a Quick Look preview on some releases; then `unresolved`). Not in the list means Finder's desktop: no window. In the list but not confirmed: `unresolved`.
+2. AX found an element with no window: the menu bar or a status item means no window; a click target of the same app is matched by frame when it is ordinary (layer 0; content that does not lead to its window; `WindowHitTest.matchingIndex`: all four edges within 2 pt, exactly one candidate), means no window if it is the Dock's or the menu bar's own window (by layer and by owner: Dock, Window Server), and is `unresolved` otherwise (a panel, or an app window on one of those layers, which Electron allows); a click target of another app, or none, means no window (the Dock).
+3. AX did not answer (a hung app): a layer-0 click target is matched by frame; the Dock's or menu bar's own window, or no click target, mean no window; anything else (a panel, including one on the status item layer, which apps also use) is `unresolved`, so the window behind it is never picked.
+4. With no window under the pointer the frontmost app's focused window is used, as for the shortcuts. An `unresolved` target shows "window not found" in the header, and every action except Rescue beeps instead of acting on another window or display. Tile and Gentle Arrange fall back to the display under the mouse only for the frontmost-app target; for a picked window whose frame cannot be read at run time they beep.
+
+The focus is not moved to the target: after the menu, the previously frontmost app is re-activated, and the action works on the window through AX wherever it is in the stacking order (Split View still activates the target app, because the Window menu needs it, and falls back to the plain half when the window does not read back as main after `raise()` or stops being main before the menu item is pressed). The shortcuts and the menu bar menu keep acting on the frontmost app's focused window.
 
 ## Moving a full-screen window to another display
 
@@ -45,13 +64,17 @@ The menu is popped up on the next run-loop turn (not inside the monitor), Midsti
 
 `AXFullScreen` is not in the AX headers but every AppKit window exposes it. Actions are serialised in `WindowManager`, so a second shortcut during this sequence waits.
 
+## Rescuing off-screen windows
+
+`OffscreenRescue.isOffscreen` flags a window when any part of it, inset by 1 pt for rounding, is outside the union of the visible frames. `rescuedFrame` clamps the rounded frame into the whole-point interior of the visible frame holding most of it (`ScreenLayout.bestIndex`, nearest by centre for a window on none), so the result is never a fraction of a point outside. `WindowManager` reads each window's frame back after `setFrame` and counts it only if it is now inside; it beeps when none was.
+
 ## Split View mode
 
 There is no public Split View API. `SplitViewPresser` reads the frontmost app's menu bar (only the "Window" menu when present; depth and item count are capped) and `SplitViewMenu.bestMatch` picks the leaf whose title path ends with a candidate path, in priority order (Full Screen Tile ▸ Left of Screen, Tile Window to Left of Screen, Move & Resize ▸ Left). It raises the window, makes it main, activates the app and presses the item with `AXPress`. On any failure it falls back to the normal half. English titles only.
 
 ## Accessibility hygiene
 
-- Every app element gets `AXUIElementSetMessagingTimeout` of 0.5 s so a hung app cannot freeze Midstile.
+- Every element gets `AXUIElementSetMessagingTimeout` of 0.5 s so a hung app cannot freeze Midstile. The timeout is per element, so `AX.element` / `AX.elements` set it on every element they return, not only on the app element.
 - Every AX call checks its error; failures become nil/false and are logged under the `com.cyberneura.midstile` subsystem (`log stream --predicate 'subsystem == "com.cyberneura.midstile"'`).
 - Multi-window actions skip minimized windows, non-standard windows (panels, sheets, helper windows: `AXSubrole != AXStandardWindow`), full-screen windows, hidden apps and Midstile itself.
 - `setFrame` sets size, then position, then size again, so a window moving to a smaller display is not refused for hanging off every display.

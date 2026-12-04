@@ -48,7 +48,7 @@ enum AX {
         guard let value = attribute(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else {
             return nil
         }
-        return (value as! AXUIElement)
+        return withTimeout(value as! AXUIElement)
     }
 
     static func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
@@ -61,10 +61,33 @@ enum AX {
             guard let raw = CFArrayGetValueAtIndex(array, index) else { continue }
             let item = Unmanaged<CFTypeRef>.fromOpaque(raw).takeUnretainedValue()
             if CFGetTypeID(item) == AXUIElementGetTypeID() {
-                result.append(item as! AXUIElement)
+                result.append(withTimeout(item as! AXUIElement))
             }
         }
         return result
+    }
+
+    /// The messaging timeout belongs to each element, not to the app: an
+    /// element read from an attribute starts with the six-second default.
+    static func withTimeout(_ element: AXUIElement) -> AXUIElement {
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        return element
+    }
+
+    /// The element at a point in AX coordinates, across all apps.
+    static func element(at point: CGPoint) -> AXUIElement? {
+        let systemWide = withTimeout(AXUIElementCreateSystemWide())
+        var element: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &element) == .success,
+              let element
+        else { return nil }
+        return withTimeout(element)
+    }
+
+    static func pid(of element: AXUIElement) -> pid_t? {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        return pid
     }
 
     static func children(_ element: AXUIElement) -> [AXUIElement] {
@@ -146,12 +169,19 @@ struct AXWindow {
         return AX.set(element, Self.fullScreenAttribute, value)
     }
 
+    var isMain: Bool {
+        AX.bool(element, kAXMainAttribute as String) ?? false
+    }
+
     /// Brings the window to the front of its app and makes it the main window,
-    /// which the Window menu items act on.
-    func raise() {
+    /// which the Window menu items act on. Returns whether it reads back as
+    /// the main window (false when the window has gone or the app refused).
+    @discardableResult
+    func raise() -> Bool {
         let yes: CFBoolean = kCFBooleanTrue!
         AX.set(element, kAXMainAttribute as String, yes)
         AX.perform(element, kAXRaiseAction as String)
+        return isMain
     }
 
     /// The window the user is working in: the focused window of the app, or

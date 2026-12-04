@@ -11,7 +11,9 @@ enum SplitViewPresser {
     private static let maximumDepth = 3
 
     /// Returns true when a matching, enabled item was found and pressed.
-    static func press(side: SplitSide, pid: pid_t) -> Bool {
+    /// `stillTargeted` is asked right before pressing, after the menu walk,
+    /// so the press does not land on a window that became main meanwhile.
+    static func press(side: SplitSide, pid: pid_t, stillTargeted: () -> Bool) -> Bool {
         let app = AX.application(pid)
         guard let menuBar = AX.element(app, kAXMenuBarAttribute as String) else {
             logger.info("Split View: no menu bar for pid \(pid, privacy: .public)")
@@ -34,6 +36,10 @@ enum SplitViewPresser {
         let item = leaves[index].element
         if AX.bool(item, kAXEnabledAttribute as String) == false {
             logger.info("Split View: \(leaves[index].path.joined(separator: " > "), privacy: .public) is disabled")
+            return false
+        }
+        guard stillTargeted() else {
+            logger.info("Split View: the target is no longer the main window")
             return false
         }
         let pressed = AX.perform(item, kAXPressAction as String)

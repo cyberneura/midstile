@@ -1,0 +1,30 @@
+menu:
+  - title: Build and install to /Applications
+    help: Builds dist/Midstile.app, copies it next to /Applications/Midstile.app, quits the running Midstile, swaps the new bundle in and launches it. A failed build or copy leaves the installed app alone.
+    shell: >-
+      scripts/make-app.sh
+      && rm -rf /Applications/.Midstile.app.new
+      && ditto dist/Midstile.app /Applications/.Midstile.app.new
+      && { [ ! -e /Applications/.Midstile.app.old ] || { echo "/Applications/.Midstile.app.old is left from a failed install: move it back to /Applications/Midstile.app or delete it, then run this again." >&2; false; }; }
+      && { pkill -x midstile-app || true; }
+      && { [ ! -e /Applications/Midstile.app ] || mv /Applications/Midstile.app /Applications/.Midstile.app.old; }
+      && { mv /Applications/.Midstile.app.new /Applications/Midstile.app || { mv /Applications/.Midstile.app.old /Applications/Midstile.app; false; }; }
+      && { open /Applications/Midstile.app || { rm -rf /Applications/Midstile.app; mv /Applications/.Midstile.app.old /Applications/Midstile.app; echo "The new build did not launch; the previous one is back in place." >&2; false; }; }
+      && rm -rf /Applications/.Midstile.app.old
+      && echo "Installed /Applications/Midstile.app"
+
+  - title: Run debug build
+    help: Quits the installed Midstile (two instances would fight over the hot keys), then builds and runs the debug executable with swift run. Ctrl-C stops it.
+    shell: >-
+      { pkill -x midstile-app || true; }
+      && swift run midstile-app
+
+  - title: Run debug build with logs
+    help: Same as "Run debug build", plus a log stream of the com.cyberneura.midstile subsystem (debug level included) in the same terminal. Ctrl-C stops both.
+    parallel:
+      - title: app
+        shell: >-
+          { pkill -x midstile-app || true; }
+          && swift run midstile-app
+      - title: log
+        shell: log stream --level debug --style compact --predicate 'subsystem == "com.cyberneura.midstile"'

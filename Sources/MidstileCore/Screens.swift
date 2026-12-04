@@ -59,11 +59,18 @@ public enum ScreenLayout {
     /// or, for a window entirely off every display, the one whose centre is
     /// nearest to the window's centre. nil only when there are no displays.
     public static func screenIndex(for rect: CGRect, in screens: [Screen]) -> Int? {
-        guard !screens.isEmpty else { return nil }
+        bestIndex(for: rect, among: screens.map(\.frame))
+    }
+
+    /// The area holding the largest part of `rect`, or, when it overlaps none,
+    /// the one whose centre is nearest to its centre. nil only when `areas`
+    /// is empty.
+    static func bestIndex(for rect: CGRect, among areas: [CGRect]) -> Int? {
+        guard !areas.isEmpty else { return nil }
         var best: Int?
         var bestArea: CGFloat = 0
-        for (index, screen) in screens.enumerated() {
-            let shared = rect.overlapArea(with: screen.frame)
+        for (index, area) in areas.enumerated() {
+            let shared = rect.overlapArea(with: area)
             if shared > bestArea {
                 bestArea = shared
                 best = index
@@ -71,8 +78,8 @@ public enum ScreenLayout {
         }
         if let best { return best }
         let center = rect.center
-        return screens.indices.min { a, b in
-            distance(screens[a].frame.center, center) < distance(screens[b].frame.center, center)
+        return areas.indices.min { a, b in
+            distance(areas[a].center, center) < distance(areas[b].center, center)
         }
     }
 

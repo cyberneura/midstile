@@ -11,9 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var trustTimer: Timer?
     private var accessibilityItem: NSMenuItem?
 
-    /// The app whose window an action applies to. Captured when a menu opens,
+    /// The window a menu action applies to. Captured when a menu opens,
     /// before anything Midstile does can change which app is frontmost.
-    private var menuTargetPID: pid_t?
+    private var menuTarget: WindowTarget?
     /// The last app other than Midstile to be frontmost. Used when Midstile
     /// itself is frontmost (its About or licenses window is open).
     private var lastExternalPID: pid_t?
@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotKeys.onPress = { [weak self] action in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.windowManager.perform(action, targetPID: self.frontmostTargetPID())
+                self.windowManager.perform(action, target: .focusedWindow(pid: self.frontmostTargetPID()))
             }
         }
         let failed = hotKeys.registerDefaults()
@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MainActor.assumeIsolated {
             // Clicking a status item does not activate an LSUIElement app, so
             // the frontmost app is still the one the user was working in.
-            menuTargetPID = frontmostTargetPID()
+            menuTarget = .focusedWindow(pid: frontmostTargetPID())
             if menu === statusItem?.menu {
                 rebuildStatusMenu(menu)
             }
@@ -156,8 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func runMenuAction(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let action = WindowAction(rawValue: raw) else { return }
-        let pid = menuTargetPID ?? frontmostTargetPID()
-        windowManager.perform(action, targetPID: pid)
+        let target = menuTarget ?? .focusedWindow(pid: frontmostTargetPID())
+        windowManager.perform(action, target: target)
     }
 
     @objc private func openAccessibilitySettings() {
@@ -235,26 +235,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// The menu the ⌘+⌘ chord opens at the mouse pointer: every window
-    /// action, applied to the window that was frontmost before it opened.
+    /// action, applied to the window under the pointer, or to the frontmost
+    /// window when the pointer is not over one (desktop, Dock, menu bar).
     private func showChordMenu() {
-        let target = frontmostTargetPID()
+        let frontmost = frontmostTargetPID()
+        // Read once: the window is chosen at this point and the menu opens
+        // here, even if the pointer moves while Accessibility is queried.
+        let pointer = PointerWindow.location()
+        let target: WindowTarget
+        switch pointer.map(PointerWindow.find(at:)) ?? .unresolved(pid: nil) {
+        case .window(let window): target = .window(window)
+        case .nothing: target = .focusedWindow(pid: frontmost)
+        case .unresolved(let pid): target = .unresolved(pid: pid)
+        }
         let menu = NSMenu(title: "Midstile")
         menu.autoenablesItems = false
-        let header = NSMenuItem(title: "Midstile", action: nil, keyEquivalent: "")
+        // Names the app, since the target is no longer necessarily the
+        // frontmost one.
+        var title = "Midstile"
+        if let name = target.pid.flatMap({ NSRunningApplication(processIdentifier: $0)?.localizedName }) {
+            title += " — \(name)"
+        }
+        if case .unresolved = target {
+            title += " (window not found)"
+        }
+        let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         addActionItems(to: menu)
 
         // Activating Midstile lets the menu take the keyboard (arrow keys and
-        // Return). The target was captured above, and the chosen action
-        // re-activates it before moving its window.
-        menuTargetPID = target
+        // Return). The target was captured above; afterwards the app that was
+        // frontmost gets the focus back, so acting on a window under the
+        // pointer does not move the focus away from where the user was typing.
+        menuTarget = target
         NSApp.activate()
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        var menuLocation = NSEvent.mouseLocation
+        if let pointer, let primary = NSScreen.screens.first {
+            menuLocation = CoordinateConverter.cocoaRect(
+                fromAX: CGRect(origin: pointer, size: .zero),
+                primaryScreenHeight: primary.frame.maxY
+            ).origin
+        }
+        menu.popUp(positioning: nil, at: menuLocation, in: nil)
         // The modifiers were consumed by the menu; start the chord afresh.
         chord.reset()
-        if let target {
-            NSRunningApplication(processIdentifier: target)?.activate(options: [])
+        if let frontmost {
+            NSRunningApplication(processIdentifier: frontmost)?.activate(options: [])
         }
     }
 }
