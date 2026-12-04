@@ -16,6 +16,15 @@ extension CGRect {
 
     var center: CGPoint { CGPoint(x: midX, y: midY) }
 
+    /// The largest rectangle with whole-point edges inside this one.
+    var shrunkToWholePoints: CGRect {
+        let left = minX.rounded(.up)
+        let top = minY.rounded(.up)
+        let right = maxX.rounded(.down)
+        let bottom = maxY.rounded(.down)
+        return CGRect(x: left, y: top, width: Swift.max(0, right - left), height: Swift.max(0, bottom - top))
+    }
+
     /// The rectangle with every edge rounded to whole points. Window servers
     /// work in whole points and AX echoes back rounded values, so comparing
     /// fractional results with what a window reports would never be equal.

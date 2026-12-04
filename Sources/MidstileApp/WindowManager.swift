@@ -1,6 +1,32 @@
 import AppKit
 import MidstileCore
 
+/// What a single-window action applies to.
+enum WindowTarget {
+    /// The focused window of this app; nil when there is no app to act on.
+    case focusedWindow(pid: pid_t?)
+    /// A window picked beforehand, such as the one under the mouse pointer.
+    case window(AXWindow)
+    /// A window of this app was meant but could not be identified; actions
+    /// on a single window do nothing rather than pick another one.
+    case unresolved(pid: pid_t?)
+
+    var pid: pid_t? {
+        switch self {
+        case .focusedWindow(let pid), .unresolved(let pid): return pid
+        case .window(let window): return window.pid
+        }
+    }
+
+    var window: AXWindow? {
+        switch self {
+        case .focusedWindow(let pid): return pid.flatMap { AXWindow.focused(pid: $0) }
+        case .window(let window): return window
+        case .unresolved: return nil
+        }
+    }
+}
+
 /// Carries out a WindowAction against another app's windows. The geometry is
 /// decided in MidstileCore; this only reads the windows, asks Core, and writes
 /// the answer back through Accessibility.
@@ -15,60 +41,60 @@ final class WindowManager {
     /// is still waiting runs after it rather than interleaving with it.
     private var queue: Task<Void, Never>?
 
-    func perform(_ action: WindowAction, targetPID: pid_t?) {
+    func perform(_ action: WindowAction, target: WindowTarget) {
         let previous = queue
         queue = Task { @MainActor in
             await previous?.value
-            await self.run(action, targetPID: targetPID)
+            await self.run(action, target: target)
         }
     }
 
-    private func run(_ action: WindowAction, targetPID: pid_t?) async {
+    private func run(_ action: WindowAction, target: WindowTarget) async {
         guard AX.isTrusted(prompt: false) else {
             logger.error("\(action.rawValue, privacy: .public): Accessibility access is not granted")
             NSSound.beep()
             return
         }
-        logger.info("action \(action.rawValue, privacy: .public) target \(targetPID ?? -1, privacy: .public)")
+        logger.info("action \(action.rawValue, privacy: .public) target \(target.pid ?? -1, privacy: .public)")
         switch action {
         case .leftHalf:
-            await place(.leftHalf, pid: targetPID)
+            await place(.leftHalf, target: target)
         case .rightHalf:
-            await place(.rightHalf, pid: targetPID)
+            await place(.rightHalf, target: target)
         case .maximize:
-            await place(.maximize, pid: targetPID)
+            await place(.maximize, target: target)
         case .toggleFullScreen:
-            toggleFullScreen(pid: targetPID)
+            toggleFullScreen(target: target)
         case .splitViewLeft:
-            await splitView(.left, pid: targetPID)
+            await splitView(.left, target: target)
         case .splitViewRight:
-            await splitView(.right, pid: targetPID)
+            await splitView(.right, target: target)
         case .previousDisplay:
-            await moveToDisplay(.previous, pid: targetPID)
+            await moveToDisplay(.previous, target: target)
         case .nextDisplay:
-            await moveToDisplay(.next, pid: targetPID)
+            await moveToDisplay(.next, target: target)
         case .rescueOffscreenWindows:
             rescueOffscreenWindows()
         case .tileWindows:
-            arrangeCurrentDisplay(pid: targetPID, tile: true)
+            arrangeCurrentDisplay(target: target, tile: true)
         case .gentleArrange:
-            arrangeCurrentDisplay(pid: targetPID, tile: false)
+            arrangeCurrentDisplay(target: target, tile: false)
         }
     }
 
     // MARK: - Single window
 
-    private func focusedWindow(pid: pid_t?) -> AXWindow? {
-        guard let pid, let window = AXWindow.focused(pid: pid) else {
-            logger.info("no focused window")
+    private func resolveWindow(_ target: WindowTarget) -> AXWindow? {
+        guard let window = target.window else {
+            logger.info("no target window")
             NSSound.beep()
             return nil
         }
         return window
     }
 
-    private func place(_ placement: Placement, pid: pid_t?) async {
-        guard let window = focusedWindow(pid: pid) else { return }
+    private func place(_ placement: Placement, target: WindowTarget) async {
+        guard let window = resolveWindow(target) else { return }
         // A full-screen window cannot be resized; leave full screen first.
         if window.isFullScreen {
             guard await leaveFullScreen(window) else { return }
@@ -80,23 +106,29 @@ final class WindowManager {
         window.setFrame(placement.frame(in: screens[index].visibleFrame))
     }
 
-    private func toggleFullScreen(pid: pid_t?) {
-        guard let window = focusedWindow(pid: pid) else { return }
+    private func toggleFullScreen(target: WindowTarget) {
+        guard let window = resolveWindow(target) else { return }
         if !window.setFullScreen(!window.isFullScreen) {
             logger.info("the window does not support AXFullScreen")
             NSSound.beep()
         }
     }
 
-    private func splitView(_ side: SplitSide, pid: pid_t?) async {
-        guard let pid, let window = focusedWindow(pid: pid) else { return }
+    private func splitView(_ side: SplitSide, target: WindowTarget) async {
+        guard let window = resolveWindow(target) else { return }
+        let pid = window.pid
         // The Window menu acts on the app's main window, so make sure that is
         // the one the user meant, and that the app is frontmost.
         NSRunningApplication(processIdentifier: pid)?.activate(options: [])
-        window.raise()
-        if SplitViewPresser.press(side: side, pid: pid) { return }
-        logger.info("Split View menu item not found; falling back to a plain half")
-        await place(side == .left ? .leftHalf : .rightHalf, pid: pid)
+        // Pressing the menu item while another window is main would tile that
+        // one instead; the plain half acts on this window by its AX element.
+        if window.raise() {
+            if SplitViewPresser.press(side: side, pid: pid, stillTargeted: { window.isMain }) { return }
+            logger.info("Split View menu item not pressed; falling back to a plain half")
+        } else {
+            logger.info("the window did not become main; falling back to a plain half")
+        }
+        await place(side == .left ? .leftHalf : .rightHalf, target: .window(window))
     }
 
     /// Moves the window to the next or previous display, keeping its relative
@@ -108,8 +140,8 @@ final class WindowManager {
     /// 3. move the restored frame to the target display
     /// 4. set AXFullScreen to true; macOS enters full screen on the display
     ///    the window is now on
-    private func moveToDisplay(_ direction: DisplayDirection, pid: pid_t?) async {
-        guard let window = focusedWindow(pid: pid) else { return }
+    private func moveToDisplay(_ direction: DisplayDirection, target: WindowTarget) async {
+        guard let window = resolveWindow(target) else { return }
         let wasFullScreen = window.isFullScreen
         if wasFullScreen {
             guard await leaveFullScreen(window) else { return }
@@ -168,28 +200,46 @@ final class WindowManager {
     // MARK: - Many windows
 
     private func rescueOffscreenWindows() {
-        let screens = Displays.current()
-        guard let primary = screens.first else { return }
-        let visibleFrames = screens.map(\.visibleFrame)
+        let visibleFrames = Displays.current().map(\.visibleFrame)
         var rescued = 0
         for (window, frame) in AXWindow.allStandardWindows() where !window.isFullScreen {
-            guard OffscreenRescue.isOffscreen(frame, visibleFrames: visibleFrames) else { continue }
-            window.setFrame(OffscreenRescue.rescuedFrame(for: frame, into: primary.visibleFrame))
-            rescued += 1
+            guard OffscreenRescue.isOffscreen(frame, visibleFrames: visibleFrames),
+                  let target = OffscreenRescue.rescuedFrame(for: frame, visibleFrames: visibleFrames)
+            else { continue }
+            window.setFrame(target)
+            // setFrame reports success when either the size or the position
+            // took, so read back where the window actually is.
+            if let moved = window.frame, moved.width > 0, moved.height > 0,
+               !OffscreenRescue.isOffscreen(moved, visibleFrames: visibleFrames) {
+                rescued += 1
+            } else {
+                logger.info("could not move a window at \(String(describing: frame), privacy: .public) fully on screen")
+            }
         }
         logger.info("rescued \(rescued, privacy: .public) off-screen windows")
         if rescued == 0 { NSSound.beep() }
     }
 
-    /// Tiles (or gently arranges) the windows on the display of the focused
-    /// window, or on the display under the mouse when there is none.
-    private func arrangeCurrentDisplay(pid: pid_t?, tile: Bool) {
+    /// Tiles (or gently arranges) the windows on the display of the target
+    /// window. Only the frontmost-app target falls back to the display under
+    /// the mouse when it has no window: for a window picked under the pointer
+    /// (or one that could not be identified) the pointer may have moved to
+    /// another display since the menu opened.
+    private func arrangeCurrentDisplay(target: WindowTarget, tile: Bool) {
         let screens = Displays.current()
-        var screenIndex: Int?
-        if let pid, let window = AXWindow.focused(pid: pid), let frame = window.frame {
-            screenIndex = ScreenLayout.screenIndex(for: frame, in: screens)
+        let frame = target.window?.frame
+        let index: Int?
+        switch target {
+        case .focusedWindow:
+            index = frame.flatMap { ScreenLayout.screenIndex(for: $0, in: screens) } ?? Displays.indexUnderMouse(in: screens)
+        case .window, .unresolved:
+            index = frame.flatMap { ScreenLayout.screenIndex(for: $0, in: screens) }
         }
-        guard let index = screenIndex ?? Displays.indexUnderMouse(in: screens) else { return }
+        guard let index else {
+            logger.info("no display to arrange")
+            NSSound.beep()
+            return
+        }
         let visibleFrame = screens[index].visibleFrame
         let windows = AXWindow.allStandardWindows().filter { entry in
             !entry.window.isFullScreen && ScreenLayout.screenIndex(for: entry.frame, in: screens) == index

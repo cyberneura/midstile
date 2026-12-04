@@ -2,7 +2,7 @@
 
 Midstile is a window organizer for macOS 14+, living in the menu bar. It is named after the vertical bar between two window panes: left and right halves, and macOS Split View, are what it is mainly about.
 
-> **Status: 0.1.0, first implementation.** It has only been compiled and unit tested on CI; it has not yet been run on a real Mac. Expect rough edges.
+> **Status: 0.2.0, early.** It is compiled and unit tested, but its behaviour against real windows has seen little testing. Expect rough edges.
 
 ## Features
 
@@ -16,8 +16,8 @@ Midstile is a window organizer for macOS 14+, living in the menu bar. It is name
 
     If none is found (non-AppKit apps, apps without a standard Window menu, or a non-English system language), it falls back to the normal half and writes a line to the log.
 - **Move a window to another display**, keeping its relative position and size. This also works for **full-screen windows**: Midstile takes the window out of full screen, waits for macOS to report it has left, moves it, and puts it back into full screen on the new display. Displays are ordered left to right, then top to bottom, and next/previous wraps around.
-- **Left + right Command menu**: press both Command keys together (and nothing else) to open a menu at the mouse pointer with every action. The action applies to the window that was frontmost before the menu opened.
-- **Rescue off-screen windows**: windows with less than half of their area on any display (typically left behind by an unplugged monitor) are brought to the centre of the main display, shrunk if they are larger than it.
+- **Left + right Command menu**: press both Command keys together (and nothing else) to open a menu at the mouse pointer with every action. The action applies to the window under the pointer (or, when the pointer is on the desktop, the Dock or the menu bar, to the frontmost window); the menu's first line names its app. Tile and Gentle Arrange use that window's display. The focus stays where it was, except for Split View, which has to bring the target app to the front.
+- **Rescue off-screen windows**: every window that reaches even partly past the visible area (off the edge of the displays, under the menu bar, behind the Dock) is moved by the least amount that makes it entirely visible, onto the display holding most of it (the nearest display for a window on none, such as one left behind by an unplugged monitor). It is shrunk only if it is larger than that display. A window spanning two displays is left alone as long as every part of it is visible.
 - **Tile windows**: one shot — the visible standard windows on the current display are tiled into a grid.
 - **Gentle arrange**: a "weak tiling" that spreads the windows on the current display so they overlap as little as possible, keeping their sizes and staying near where they were. Windows are only shrunk when they cannot fit otherwise.
 
