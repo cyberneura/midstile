@@ -8,7 +8,8 @@ Guidance for people and agents working on Midstile.
 - `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `PointerWindow.swift` finds the window under the pointer, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `AppDelegate.swift` owns the status item, the menus and the ⌘+⌘ monitor.
 - `packaging/Info.plist` — the Info.plist of the assembled `Midstile.app`. `Sources/MidstileApp/Info.plist` is a different, development-only file linked into the bare executable so `swift run` behaves as an agent.
 - `scripts/make-app.sh` assembles `dist/Midstile.app`; `scripts/generate-third-party-notices.sh` writes the notices (run it after adding a dependency or changing LICENSE).
-- `VERSION` is the app version (`make-app.sh` writes it into the bundle). There is no release workflow yet.
+- `VERSION` is the app version (`make-app.sh` writes it into the bundle). Pushing an unreleased `VERSION` to `main` releases it (see "Releases").
+- `scripts/make-dmg.sh` packs the app into `dist/Midstile-<version>.dmg`; `scripts/notarize.sh` notarizes and staples an app or dmg; `scripts/release-decide.sh`, `scripts/check-release-tag.sh` and `scripts/release.sh` belong to the release workflow.
 
 Keep new logic in Core whenever it can be expressed without AppKit, and test it there. The app layer should only read windows, ask Core, and write the answer back.
 
@@ -83,6 +84,20 @@ There is no public Split View API. `SplitViewPresser` reads the frontmost app's 
 - Every AX call checks its error; failures become nil/false and are logged under the `com.cyberneura.midstile` subsystem (`log stream --predicate 'subsystem == "com.cyberneura.midstile"'`).
 - Multi-window actions skip minimized windows, non-standard windows (panels, sheets, helper windows: `AXSubrole != AXStandardWindow`), full-screen windows, hidden apps and Midstile itself.
 - `setFrame` sets size, then position, then size again, so a window moving to a smaller display is not refused for hanging off every display.
+
+## Releases
+
+`.github/workflows/release.yml` runs on every push to `main` (and on dispatch from `main`):
+
+1. **plan** (Linux): `scripts/release-decide.sh` answers whether `v<VERSION>` still needs releasing: not published (a draft counts as unreleased) and newer than the latest release. Only 404 counts as "not found"; any other API failure fails the run rather than guessing.
+2. **test**: the same checks as `test.yml`, as a gate in the same run.
+3. **draft**: refuses a tag that already exists at another commit (`check-release-tag.sh`; GitHub ignores `target_commitish` for an existing tag), then finds or creates the one draft release for the tag, moving it to this run's commit.
+4. **build**: imports the certificate into a temporary keychain, `make-app.sh` with `MIDSTILE_SIGNING_IDENTITY` (hardened runtime, timestamp), notarizes and staples the app, `make-dmg.sh` (signed), notarizes and staples the dmg. Before uploading it checks that the release is still this tag's draft (a re-run of an old run keeps its release id), deletes every asset on it, uploads the dmg and outputs its asset id and SHA-256.
+5. **publish**: decides again and checks the tag again (a re-run reuses the earlier jobs' answers), requires the draft to hold exactly that asset with that digest, and publishes it as latest.
+
+A failed run leaves the draft; re-run it, or dispatch the workflow on `main`. If `.github/workflows/` changes on `main` while a release of an older commit is pending, GitHub may refuse that release to `GITHUB_TOKEN`; bump the version again so the release is built from the new commit.
+
+Secrets: `APPLE_CERTIFICATE` (base64 p12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`. The build fails up front when one is missing: an empty identity would quietly give an ad-hoc signed app. The app needs no entitlements under the hardened runtime: Accessibility is a TCC permission, not an entitlement.
 
 ## Conventions
 

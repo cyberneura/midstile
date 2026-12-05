@@ -28,3 +28,13 @@ menu:
           && swift run midstile-app
       - title: log
         shell: log stream --level debug --style compact --predicate 'subsystem == "com.cyberneura.midstile"'
+
+  - title: Release
+    help: Bumps VERSION on a clean main that matches origin/main, commits, pushes and watches the Release workflow, which signs, notarizes and publishes the dmg. Pushing to main is the release itself, so pick the bump with care.
+    submenu:
+      - title: patch
+        shell: scripts/release.sh patch
+      - title: minor
+        shell: scripts/release.sh minor
+      - title: major
+        shell: scripts/release.sh major

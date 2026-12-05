@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Builds dist/Midstile.app, unsigned, for local use.
+# Builds dist/Midstile.app.
 #
 # SwiftPM produces a bare executable, so the .app around it is assembled here:
 # the universal binary and packaging/Info.plist with the version filled in from
 # the VERSION file.
 #
 #   scripts/make-app.sh
+#   MIDSTILE_SIGNING_IDENTITY="Developer ID Application: ..." scripts/make-app.sh
 #
-# Release packaging (signing, notarization, dmg, Homebrew cask) is not set up
-# yet. An unsigned build has a code signature that changes with every build, so
-# macOS may ask for the Accessibility permission again after rebuilding: remove
-# the old Midstile entry in System Settings > Privacy & Security > Accessibility
-# and add the new build.
+# Without MIDSTILE_SIGNING_IDENTITY the bundle is signed ad hoc. An ad-hoc
+# signature changes with every build, so macOS may ask for the Accessibility
+# permission again after rebuilding: remove the old Midstile entry in System
+# Settings > Privacy & Security > Accessibility and add the new build.
+# With an identity it is signed with the hardened runtime and a secure
+# timestamp, which notarization requires (.github/workflows/release.yml).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -26,12 +28,16 @@ fi
 # --show-bin-path answers for the flags it is given.
 ARCHS=(--arch arm64 --arch x86_64)
 
+# The finished bundle only appears once it is signed and verified: a failed
+# run leaves no app behind that make-dmg.sh could mistake for this build.
+FINAL="dist/Midstile.app"
+APP="dist/.Midstile.app.partial"
+rm -rf "$FINAL" "$APP"
+
 echo "Building Midstile $VERSION (universal) ..."
 swift build -c release "${ARCHS[@]}"
 BIN_PATH=$(swift build -c release "${ARCHS[@]}" --show-bin-path)
 
-APP="dist/Midstile.app"
-rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_PATH/midstile-app" "$APP/Contents/MacOS/midstile-app"
 
@@ -51,8 +57,13 @@ if grep -q "<string>__VERSION__</string>" "$APP/Contents/Info.plist"; then
   exit 1
 fi
 
-# Ad-hoc signature so the bundle is at least internally consistent; a real
-# Developer ID signature is part of the release work still to do.
-codesign --force --sign - "$APP"
+IDENTITY="${MIDSTILE_SIGNING_IDENTITY:--}"
+if [ "$IDENTITY" = "-" ]; then
+  codesign --force --sign - "$APP"
+else
+  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+fi
+codesign --verify --strict --verbose=2 "$APP"
 
-echo "Built $APP"
+mv "$APP" "$FINAL"
+echo "Built $FINAL"
