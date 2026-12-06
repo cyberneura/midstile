@@ -4,8 +4,8 @@ name: Test
 # place Midstile is compiled before it reaches a Mac: the agents that write
 # much of the code run on Linux hosts without a Swift toolchain for AppKit.
 #
-# Release packaging (signing, notarization, dmg) is not set up yet, so there is
-# deliberately no job here that needs secrets.
+# Signing and notarization live in release.yml; this workflow deliberately has
+# no job that needs secrets.
 on:
   pull_request:
   push:

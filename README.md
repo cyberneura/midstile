@@ -57,15 +57,20 @@ swift build                  # debug build
 swift test                   # MidstileCore unit tests
 swift run midstile-app       # runs as a menu bar agent (LSUIElement)
 scripts/make-app.sh          # dist/Midstile.app, universal, ad-hoc signed
+scripts/make-dmg.sh          # dist/Midstile-<version>.dmg from that app
 ```
 
 A bare `swift run` binary gets its Accessibility permission as whatever launched it (Terminal, for example); `Midstile.app` from `make-app.sh` gets its own entry. An ad-hoc signed build changes its signature on every build, so after rebuilding you may have to remove and re-add Midstile in the Accessibility list.
 
 Midstile uses only Apple frameworks (Foundation, AppKit, CoreGraphics, ApplicationServices, Carbon) and has no package dependencies. `scripts/generate-third-party-notices.sh` regenerates `THIRD-PARTY-NOTICES.txt` and the copy compiled into the app; CI checks they are current.
 
+## Releases
+
+A release is the `VERSION` file on `main`: when it holds a version that has not been released yet, `.github/workflows/release.yml` builds the app, signs it with the Developer ID and the hardened runtime, notarizes the app and the dmg, and publishes `Midstile-<version>.dmg` as the GitHub Release `v<version>`. Bump `VERSION` in a pull request and merge it, or run `scripts/release.sh [patch|minor|major]` on a clean `main`, which bumps, pushes and watches the run. A failed run leaves a draft release; re-run its failed jobs (`gh run rerun <run-id> --failed`), or, when `main` has not moved on, start a new run with `gh workflow run release.yml --ref main`.
+
 ## Not done yet / future
 
-- Release packaging: Developer ID signing, notarization, dmg, GitHub Releases and a Homebrew cask (see `cyberneura/killdeer` for the pattern to follow).
+- A Homebrew cask.
 - An app icon.
 - Configurable shortcuts and settings.
 - Resident (automatic) tiling that keeps re-tiling as windows open and close.

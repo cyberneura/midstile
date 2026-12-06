@@ -1,0 +1,375 @@
+name: Release
+
+# A release is decided by the VERSION file on main. Putting a version on main
+# that has not been released yet (and is newer than the latest published one)
+# builds, signs and notarizes Midstile and publishes Midstile-<version>.dmg as
+# the GitHub Release v<version>; while VERSION stays at a released version,
+# nothing happens however often main is pushed. Locally, scripts/release.sh
+# [patch|minor|major] bumps VERSION on main and pushes; bumping it inside a PR
+# and merging releases the same way.
+#
+# Whether to run is decided by "has this version been released", not by the
+# diff, so squash / rebase / direct pushes all give the same result and there
+# is no path filter that could miss a bump.
+#
+# Pull requests are checked by test.yml; this workflow has nothing to do there.
+on:
+  push:
+    branches: [main]
+  # For re-running a version whose run failed (a transient notarization or API
+  # failure). It goes through the same decision, so a published version is
+  # never released again.
+  workflow_dispatch:
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+# One run at a time, none cancelled, every pending run kept (`queue: max`; the
+# default keeps only one pending run and cancels the rest, which would lose the
+# version of a run in the middle). A cancelled run's version would never be
+# published, since its bump commit is already on main. Pending runs may start
+# in any order; plan stops one whose version is older than the latest release.
+concurrency:
+  group: ${{ github.workflow }}-release
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  # Decides on a Linux runner, before any macOS runner starts, whether this
+  # version still needs releasing.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.decide.outputs.release }}
+    steps:
+      # A dispatch can name another ref; an unreleased version on a branch must
+      # not be released with that branch's contents.
+      - name: Refuse to release from anywhere but main
+        if: github.ref != 'refs/heads/main'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "::error::releases come from main, and this run is on ${REF}"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if [ -z "$VERSION" ]; then
+            echo "::error::VERSION is empty"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Assigned rather than echoed so a failing decision (undecidable) fails
+      # the step: -e does not see a failure inside echo's arguments.
+      - name: Decide whether this version still needs releasing
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          release=$(bash scripts/release-decide.sh)
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  # The same checks as test.yml, as a gate: `needs` only reaches jobs of the
+  # same run, so the release cannot wait on test.yml's run of the same commit.
+  test:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Check third-party notices are up to date
+        run: scripts/generate-third-party-notices.sh --check
+
+      - name: Build
+        run: swift build
+
+      - name: Run tests
+        run: swift test
+
+  # Exactly one draft Release to upload to, found or created before the build.
+  # A draft left by a failed run is reused, with its commit moved to this run's.
+  draft:
+    needs: [plan, test]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Find or create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          # A draft cannot be looked up by tag (releases/tags/<tag> answers 404
+          # for drafts), so search the list, which includes drafts for a token
+          # with contents: write.
+          found=$(gh api --paginate "repos/${GH_REPO}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"')
+          published=$(printf '%s\n' "$found" | awk '$2 == "false" { n++ } END { print n + 0 }')
+          drafts=$(printf '%s\n' "$found" | awk '$2 == "true" { print $1 }')
+          draft_count=$(printf '%s\n' "$found" | awk '$2 == "true" { n++ } END { print n + 0 }')
+          if [ "$published" -gt 0 ]; then
+            echo "::error::${TAG} is already published, but plan decided to release it. Not touching it."
+            exit 1
+          fi
+          TAG="$TAG" COMMIT="$GITHUB_SHA" bash scripts/check-release-tag.sh
+          if [ "$draft_count" -gt 1 ]; then
+            echo "::error::found ${draft_count} draft releases for ${TAG} (ids: $(echo $drafts)). Delete all but one, then re-run."
+            exit 1
+          fi
+          if [ "$draft_count" -eq 1 ]; then
+            id="$drafts"
+            # tag_name is always sent: PATCHing only target_commitish turns a
+            # draft's tag into `untagged-<hash>`, and the next lookup misses it.
+            gh api -X PATCH "repos/${GH_REPO}/releases/${id}" \
+              -f tag_name="${TAG}" \
+              -f target_commitish="${GITHUB_SHA}" --silent
+            echo "Reusing draft ${id} for ${TAG} (target set to ${GITHUB_SHA})."
+          else
+            id=$(gh api -X POST "repos/${GH_REPO}/releases" \
+              -f tag_name="${TAG}" -f name="Midstile ${TAG}" \
+              -F draft=true -F prerelease=false -F generate_release_notes=true \
+              -f target_commitish="${GITHUB_SHA}" --jq '.id')
+            echo "Created draft ${id} for ${TAG}."
+          fi
+          if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+            echo "::error::could not get the id of the draft release for ${TAG} (got '${id}')."
+            exit 1
+          fi
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [plan, test, draft]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    outputs:
+      asset_id: ${{ steps.upload.outputs.asset_id }}
+      sha256: ${{ steps.upload.outputs.sha256 }}
+    steps:
+      # This job holds the signing certificate: no credentials left in
+      # .git/config, and every action pinned to a commit.
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      # A missing secret would otherwise surface as an ad-hoc signed app (an
+      # empty identity falls back to ad hoc) or a confusing notarytool error.
+      - name: Check signing secrets
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+            APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing repository secrets: ${missing[*]}"
+            exit 1
+          fi
+          echo "All signing and notarization secrets are present."
+
+      # The keychain password is thrown away with the runner, so it is
+      # generated rather than kept as a secret.
+      - name: Import the Developer ID certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/certificate.p12"' EXIT
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security set-keychain-settings -t 3600 -u build.keychain
+          security import "$RUNNER_TEMP/certificate.p12" -k build.keychain \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          # codesign looks identities up in the search list, not only the
+          # default keychain.
+          security list-keychains -d user -s build.keychain
+          # find-identity exits 0 with no identities at all, so grep decides.
+          security find-identity -v -p codesigning | grep -q "Developer ID Application" || {
+            echo "::error::no 'Developer ID Application' identity in the keychain search list"
+            exit 1
+          }
+
+      - name: Build and sign the app
+        env:
+          MIDSTILE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          scripts/make-app.sh
+          signature=$(codesign -dv --verbose=4 dist/Midstile.app 2>&1)
+          echo "$signature"
+          if ! [[ "$signature" == *"Authority=Developer ID Application"* && "$signature" == *"(runtime)"* ]]; then
+            echo "::error::dist/Midstile.app is not signed with a Developer ID and the hardened runtime"
+            exit 1
+          fi
+
+      - name: Notarize the app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          scripts/notarize.sh dist/Midstile.app
+          spctl --assess --type execute --verbose=2 dist/Midstile.app
+
+      # The dmg is notarized on its own as well: Gatekeeper rejects a
+      # downloaded dmg that is not ("Unnotarized Developer ID"), even when the
+      # app inside is notarized.
+      - name: Make and notarize the dmg
+        id: dmg
+        env:
+          MIDSTILE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          DMG=$(scripts/make-dmg.sh)
+          if [ "$DMG" != "dist/Midstile-${VERSION}.dmg" ]; then
+            echo "::error::expected dist/Midstile-${VERSION}.dmg, got '${DMG}'"
+            exit 1
+          fi
+          scripts/notarize.sh "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+          echo "dmg=$DMG" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the dmg to the draft release
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+          TAG: v${{ needs.plan.outputs.version }}
+          DMG: ${{ steps.dmg.outputs.dmg }}
+        run: |
+          # Asked again here, not taken from the draft job: a re-run of an old
+          # run's build keeps that run's release id, which may have been
+          # published by a later run since. Only the draft of this tag is touched.
+          state=$(gh api "repos/${GH_REPO}/releases/${RELEASE_ID}" --jq '"\(.draft) \(.tag_name)"')
+          if [ "$state" != "true ${TAG}" ]; then
+            echo "::error::release ${RELEASE_ID} is no longer the draft of ${TAG} (draft, tag: ${state}). Not touching it."
+            exit 1
+          fi
+          # Everything already on the draft goes: the dmg of an earlier attempt
+          # (a name can only be uploaded once) and anything else, which would be
+          # published unchecked. Assigned first so a failing listing stops here.
+          ids=$(gh api --paginate "repos/${GH_REPO}/releases/${RELEASE_ID}/assets?per_page=100" --jq '.[].id')
+          for id in $ids; do
+            gh api -X DELETE "repos/${GH_REPO}/releases/assets/${id}"
+            echo "Deleted the previous asset ${id}."
+          done
+          NAME=$(basename "$DMG")
+          SHA256=$(shasum -a 256 "$DMG" | awk '{print $1}')
+          asset_id=$(gh api -X POST "https://uploads.github.com/repos/${GH_REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" \
+            -H "Content-Type: application/x-apple-diskimage" --input "$DMG" --jq '.id')
+          if ! [[ "$asset_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::the upload did not return an asset id (got '${asset_id}')."
+            exit 1
+          fi
+          echo "Uploaded ${NAME} as asset ${asset_id} (sha256 ${SHA256})."
+          echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+  # Publishes the draft only after the build and upload succeeded; a failed
+  # run leaves a draft, which the next run of the same version reuses.
+  publish:
+    needs: [plan, draft, build]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # Decided again: "Re-run failed jobs" reuses plan's old answer, and a
+      # newer version published in the meantime must not lose `latest`.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          ASSET_ID: ${{ needs.build.outputs.asset_id }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          release=$(bash scripts/release-decide.sh)
+          if [ "$release" != "true" ]; then
+            echo "::error::v${VERSION} should no longer be published (see the message above); leaving the draft as it is."
+            exit 1
+          fi
+          TAG="v${VERSION}" COMMIT="$GITHUB_SHA" bash scripts/check-release-tag.sh
+          # Exactly the dmg this run's build notarized, and nothing else: a
+          # re-run of publish alone, after another run touched the draft, must
+          # not publish a missing or different file.
+          assets=$(gh api --paginate "repos/${GH_REPO}/releases/${RELEASE_ID}/assets?per_page=100" \
+            --jq '.[] | "\(.id) \(.state) \(.name) \(.digest)"')
+          expected="${ASSET_ID} uploaded Midstile-${VERSION}.dmg sha256:${SHA256}"
+          if [ "$assets" != "$expected" ]; then
+            echo "::error::the draft does not hold exactly the dmg this run built."
+            echo "expected: ${expected}"
+            echo "found:"
+            echo "${assets:-(nothing)}"
+            exit 1
+          fi
+          gh api -X PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" \
+            -F draft=false -f make_latest=true \
+            -f tag_name="v${VERSION}" \
+            -f target_commitish="${GITHUB_SHA}" --silent
