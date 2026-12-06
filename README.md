@@ -2,7 +2,15 @@
 
 Midstile is a window organizer for macOS 14+, living in the menu bar. It is named after the vertical bar between two window panes: left and right halves, and macOS Split View, are what it is mainly about.
 
-> **Status: 0.2.0, early.** It is compiled and unit tested, but its behaviour against real windows has seen little testing. Expect rough edges.
+> **Status: early.** It is compiled and unit tested, but its behaviour against real windows has seen little testing. Expect rough edges.
+
+## Install
+
+```sh
+brew install --cask cyberneura/tap/midstile
+```
+
+Or download `Midstile-<version>.dmg` from [Releases](https://github.com/cyberneura/midstile/releases) and drag Midstile to Applications. Releases are signed with a Developer ID and notarized. Then grant the Accessibility permission (see [Permissions](#permissions)).
 
 ## Features
 
@@ -66,11 +74,10 @@ Midstile uses only Apple frameworks (Foundation, AppKit, CoreGraphics, Applicati
 
 ## Releases
 
-A release is the `VERSION` file on `main`: when it holds a version that has not been released yet, `.github/workflows/release.yml` builds the app, signs it with the Developer ID and the hardened runtime, notarizes the app and the dmg, and publishes `Midstile-<version>.dmg` as the GitHub Release `v<version>`. Bump `VERSION` in a pull request and merge it, or run `scripts/release.sh [patch|minor|major]` on a clean `main`, which bumps, pushes and watches the run. A failed run leaves a draft release; re-run its failed jobs (`gh run rerun <run-id> --failed`), or, when `main` has not moved on, start a new run with `gh workflow run release.yml --ref main`.
+A release is the `VERSION` file on `main`: when it holds a version that has not been released yet, `.github/workflows/release.yml` builds the app, signs it with the Developer ID and the hardened runtime, notarizes the app and the dmg, and publishes `Midstile-<version>.dmg` as the GitHub Release `v<version>`. The `cyberneura/homebrew-tap` cask picks up the new release by itself within the hour. Bump `VERSION` in a pull request and merge it, or run `scripts/release.sh [patch|minor|major]` on a clean `main`, which bumps, pushes and watches the run. A failed run leaves a draft release; re-run its failed jobs (`gh run rerun <run-id> --failed`), or, when `main` has not moved on, start a new run with `gh workflow run release.yml --ref main`.
 
 ## Not done yet / future
 
-- A Homebrew cask.
 - An app icon.
 - Configurable shortcuts and settings.
 - Resident (automatic) tiling that keeps re-tiling as windows open and close.
