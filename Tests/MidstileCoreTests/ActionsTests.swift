@@ -53,6 +53,13 @@ final class ActionsTests: XCTestCase {
         }
     }
 
+    func testChordMenuAcceptsDisplayDigitsOnTheShiftedLayer() {
+        let held = ModifierBits.command | ModifierBits.leftCommand | ModifierBits.rightCommand
+        XCTAssertEqual(ChordMenuShortcut(key: "1", flags: held | ModifierBits.shift), .displayNumber(1))
+        XCTAssertEqual(ChordMenuShortcut(key: "2", flags: ModifierBits.shift), .displayNumber(2))
+        XCTAssertNil(ChordMenuShortcut(key: "1", flags: ModifierBits.shift | ModifierBits.option))
+    }
+
     func testGroupsAreInMenuOrder() {
         let groups = WindowAction.allCases.map(\.group)
         // Not required to be sorted, but every group must appear in one run so

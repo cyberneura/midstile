@@ -156,14 +156,18 @@ public enum ChordMenuShortcut: Equatable, Sendable {
 
     /// The menu accepts these keys with Command still held or after release.
     public init?(key: String, flags: UInt) {
-        guard flags & ModifierBits.cancelling == 0 else { return nil }
+        guard flags & (ModifierBits.cancelling & ~ModifierBits.shift) == 0 else { return nil }
         let key = key.lowercased()
+        // Some keyboard layouts put the display digits on the shifted layer.
+        if let number = Int(key), Self.key(forDisplayNumber: number) == key {
+            self = .displayNumber(number)
+            return
+        }
+        guard flags & ModifierBits.shift == 0 else { return nil }
         if let action = WindowAction.allCases.first(where: { $0.chordMenuKey == key }) {
             self = .action(action)
         } else if key == Self.showDisplayNumbersKey {
             self = .showDisplayNumbers
-        } else if let number = Int(key), Self.key(forDisplayNumber: number) == key {
-            self = .displayNumber(number)
         } else {
             return nil
         }

@@ -169,9 +169,12 @@ final class WindowManager {
                 NSSound.beep()
                 return
             }
-            if let frame = window.frame,
-               ScreenLayout.screenIndex(for: frame, in: Displays.layout(of: displays)) == destinationIndex {
-                return
+            if wasFullScreen, let frame = window.frame {
+                let screens = Displays.layout(of: displays)
+                if frame.intersects(screens[destinationIndex].frame),
+                   ScreenLayout.screenIndex(for: frame, in: screens) == destinationIndex {
+                    return
+                }
             }
         }
         if wasFullScreen {
@@ -202,9 +205,13 @@ final class WindowManager {
             to = displays.firstIndex(where: { Displays.id(of: $0) == id })
         }
         guard let to else { return false }
-        if from == to { return true }
+        if from == to, frame.intersects(screens[to].frame) { return true }
         let moved = ScreenLayout.moveRect(frame, from: screens[from].visibleFrame, to: screens[to].visibleFrame)
-        return window.setFrame(moved)
+        guard window.setFrame(moved), let updated = window.frame else { return false }
+        if updated.intersects(screens[to].frame), ScreenLayout.screenIndex(for: updated, in: screens) == to { return true }
+        // Some apps accept the size but refuse the position.
+        window.setFrame(frame)
+        return false
     }
 
     private func leaveFullScreen(_ window: AXWindow) async -> Bool {

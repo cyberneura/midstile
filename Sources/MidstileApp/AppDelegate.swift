@@ -14,7 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let chordKeyboard = ChordKeyboard()
     private let displayNumbers = DisplayNumbers()
     private var chordMenu: NSMenu?
-    private var chordShortcut: ChordMenuShortcut?
     private var trustTimer: Timer?
     private var accessibilityItem: NSMenuItem?
 
@@ -249,8 +248,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func installChordKeyboard() -> Bool {
-        chordKeyboard.onChord = { [weak self] in self?.beginChordMenu() }
-        guard chordKeyboard.install() else {
+        guard chordKeyboard.install(
+            onChord: { [weak self] in self?.showChordMenu() },
+            onSelection: { [weak self] in
+                guard let self, self.chordKeyboard.hasSelection else { return }
+                self.chordMenu?.cancelTrackingWithoutAnimation()
+            }
+        ) else {
             logger.error("left+right Command keyboard monitor could not be installed")
             return false
         }
@@ -258,36 +262,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    private func beginChordMenu() {
-        guard chordKeyboard.onShortcut == nil else { return }
-        // Accept keys as soon as the chord fires, including while the target
-        // window is being looked up. Open the menu outside the tap callback.
-        chordKeyboard.onShortcut = { [weak self] shortcut in
-            guard let self else { return false }
-            if self.chordShortcut == nil {
-                self.chordShortcut = shortcut
-                if let menu = self.chordMenu {
-                    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
-                        menu.cancelTrackingWithoutAnimation()
-                    }
-                }
-            }
-            return true
-        }
-        DispatchQueue.main.async { [weak self] in
-            self?.showChordMenu()
-        }
-    }
-
     /// The menu the ⌘+⌘ chord opens at the mouse pointer: every window
     /// action, applied to the window under the pointer, or to the frontmost
     /// window when the pointer is not over one (desktop, Dock, menu bar).
     private func showChordMenu() {
-        defer {
-            chordKeyboard.onShortcut = nil
-            chordShortcut = nil
-            chordMenu = nil
-        }
         let frontmost = frontmostTargetPID()
         let displays = Displays.numbered()
         // Read once: the window is chosen at this point and the menu opens
@@ -320,11 +298,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Return). The target was captured above; afterwards the app that was
         // frontmost gets the focus back, so acting on a window under the
         // pointer does not move the focus away from where the user was typing.
-        if chordShortcut == nil {
-            let selected = presentChordMenu(menu, at: pointer, target: target, frontmost: frontmost)
-            if selected { return }
-        }
-        guard let chordShortcut else { return }
+        let selected = !chordKeyboard.hasSelection && presentChordMenu(menu, at: pointer, target: target, frontmost: frontmost)
+        let pendingShortcut = chordKeyboard.finishMenu()
+        guard !selected, let chordShortcut = pendingShortcut else { return }
         switch chordShortcut {
         case .action(let action):
             run(.window(.action(action)), target: target)
@@ -356,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 primaryScreenHeight: primary.frame.maxY
             ).origin
         }
-        guard chordShortcut == nil else { return false }
+        guard !chordKeyboard.hasSelection else { return false }
         chordMenu = menu
         return menu.popUp(positioning: nil, at: menuLocation, in: nil)
     }

@@ -40,7 +40,7 @@ A session event tap feeds the raw flags of `.flagsChanged` events to `ChordDetec
 - does not trigger again while both are held; releasing either re-arms it;
 - if another modifier is held together with a Command key, cancels until both Command keys are up.
 
-The menu is popped up on the next run-loop turn. Midstile activates itself so the menu takes the keyboard, and the app that was frontmost is re-activated before the action runs. The event tap is installed once `AXIsProcessTrusted` turns true (polled every 2 s). The tap handles menu shortcut keys during the native menu's tracking loop and accepts them with or without Command held. A key pressed as the menu opens is applied to the captured target.
+The menu is popped up on the next main run-loop turn. Midstile activates itself so the menu takes the keyboard, and the app that was frontmost is re-activated before the action runs. The event tap is installed once `AXIsProcessTrusted` turns true (polled every 2 s). It runs on a separate thread so slow AX lookups do not delay keyboard input. The tap handles menu shortcut keys during the native menu's tracking loop and accepts them with or without Command held. A key pressed as the menu opens is applied to the captured target.
 
 Displays are numbered using `ScreenLayout.ordered`. A move menu item captures the display ID so it still targets the same display after a layout change. The number overlays use click-through panels, dismissed by a mouse-down anywhere or after five seconds.
 
