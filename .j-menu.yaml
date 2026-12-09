@@ -1,8 +1,10 @@
 menu:
   - title: Build and install to /Applications
-    help: Builds dist/Midstile.app, copies it next to /Applications/Midstile.app, quits the running Midstile, swaps the new bundle in and launches it. A failed build or copy leaves the installed app alone.
+    help: Builds and signs Midstile with Developer ID, notarizes it using the cyberneura-notary Keychain profile, and verifies the stapled app before replacing and launching /Applications/Midstile.app.
     shell: >-
-      scripts/make-app.sh
+      MIDSTILE_SIGNING_IDENTITY="${MIDSTILE_SIGNING_IDENTITY:-Developer ID Application: Cyberneura K.K. (2YN5TLNQ9J)}" scripts/make-app.sh
+      && scripts/notarize.sh --keychain-profile "${NOTARY_PROFILE:-cyberneura-notary}" dist/Midstile.app
+      && spctl --assess --type execute --verbose=2 dist/Midstile.app
       && rm -rf /Applications/.Midstile.app.new
       && ditto dist/Midstile.app /Applications/.Midstile.app.new
       && { [ ! -e /Applications/.Midstile.app.old ] || { echo "/Applications/.Midstile.app.old is left from a failed install: move it back to /Applications/Midstile.app or delete it, then run this again." >&2; false; }; }
