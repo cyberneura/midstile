@@ -82,7 +82,6 @@ A release is the `VERSION` file on `main`: when it holds a version that has not 
 
 ## Not done yet / future
 
-- An app icon.
 - Configurable shortcuts and settings.
 - Resident (automatic) tiling that keeps re-tiling as windows open and close.
 - Localized menu titles for the Split View mode.
