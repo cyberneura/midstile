@@ -27,11 +27,28 @@ enum WindowTarget {
     }
 }
 
+enum WindowCommand {
+    case action(WindowAction)
+    case moveToDisplay(CGDirectDisplayID)
+
+    var logName: String {
+        switch self {
+        case .action(let action): return action.rawValue
+        case .moveToDisplay: return "moveToDisplay"
+        }
+    }
+}
+
 /// Carries out a WindowAction against another app's windows. The geometry is
 /// decided in MidstileCore; this only reads the windows, asks Core, and writes
 /// the answer back through Accessibility.
 @MainActor
 final class WindowManager {
+    private enum DisplayDestination {
+        case direction(DisplayDirection)
+        case id(CGDirectDisplayID)
+    }
+
     /// How long to wait for a window to leave or enter full screen. The
     /// animation takes about a second; a hung app is given up on after this.
     private let fullScreenTimeout: TimeInterval = 3
@@ -41,43 +58,45 @@ final class WindowManager {
     /// is still waiting runs after it rather than interleaving with it.
     private var queue: Task<Void, Never>?
 
-    func perform(_ action: WindowAction, target: WindowTarget) {
+    func perform(_ command: WindowCommand, target: WindowTarget) {
         let previous = queue
         queue = Task { @MainActor in
             await previous?.value
-            await self.run(action, target: target)
+            await self.run(command, target: target)
         }
     }
 
-    private func run(_ action: WindowAction, target: WindowTarget) async {
+    private func run(_ command: WindowCommand, target: WindowTarget) async {
         guard AX.isTrusted(prompt: false) else {
-            logger.error("\(action.rawValue, privacy: .public): Accessibility access is not granted")
+            logger.error("\(command.logName, privacy: .public): Accessibility access is not granted")
             NSSound.beep()
             return
         }
-        logger.info("action \(action.rawValue, privacy: .public) target \(target.pid ?? -1, privacy: .public)")
-        switch action {
-        case .leftHalf:
+        logger.info("action \(command.logName, privacy: .public) target \(target.pid ?? -1, privacy: .public)")
+        switch command {
+        case .action(.leftHalf):
             await place(.leftHalf, target: target)
-        case .rightHalf:
+        case .action(.rightHalf):
             await place(.rightHalf, target: target)
-        case .maximize:
+        case .action(.maximize):
             await place(.maximize, target: target)
-        case .toggleFullScreen:
+        case .action(.toggleFullScreen):
             toggleFullScreen(target: target)
-        case .splitViewLeft:
+        case .action(.splitViewLeft):
             await splitView(.left, target: target)
-        case .splitViewRight:
+        case .action(.splitViewRight):
             await splitView(.right, target: target)
-        case .previousDisplay:
-            await moveToDisplay(.previous, target: target)
-        case .nextDisplay:
-            await moveToDisplay(.next, target: target)
-        case .rescueOffscreenWindows:
+        case .action(.previousDisplay):
+            await moveToDisplay(.direction(.previous), target: target)
+        case .action(.nextDisplay):
+            await moveToDisplay(.direction(.next), target: target)
+        case .moveToDisplay(let id):
+            await moveToDisplay(.id(id), target: target)
+        case .action(.rescueOffscreenWindows):
             rescueOffscreenWindows()
-        case .tileWindows:
+        case .action(.tileWindows):
             arrangeCurrentDisplay(target: target, tile: true)
-        case .gentleArrange:
+        case .action(.gentleArrange):
             arrangeCurrentDisplay(target: target, tile: false)
         }
     }
@@ -131,7 +150,7 @@ final class WindowManager {
         await place(side == .left ? .leftHalf : .rightHalf, target: .window(window))
     }
 
-    /// Moves the window to the next or previous display, keeping its relative
+    /// Moves the window to the chosen display, keeping its relative
     /// position and size. A full-screen window cannot be moved, so it is taken
     /// out of full screen, moved, and put back:
     ///
@@ -140,24 +159,31 @@ final class WindowManager {
     /// 3. move the restored frame to the target display
     /// 4. set AXFullScreen to true; macOS enters full screen on the display
     ///    the window is now on
-    private func moveToDisplay(_ direction: DisplayDirection, target: WindowTarget) async {
+    private func moveToDisplay(_ destination: DisplayDestination, target: WindowTarget) async {
         guard let window = resolveWindow(target) else { return }
         let wasFullScreen = window.isFullScreen
+        if case .id(let id) = destination {
+            let displays = NSScreen.screens
+            guard let destinationIndex = displays.firstIndex(where: { Displays.id(of: $0) == id }) else {
+                logger.info("the selected display is no longer connected")
+                NSSound.beep()
+                return
+            }
+            if wasFullScreen, let frame = window.frame {
+                let screens = Displays.layout(of: displays)
+                if frame.intersects(screens[destinationIndex].frame),
+                   ScreenLayout.screenIndex(for: frame, in: screens) == destinationIndex {
+                    return
+                }
+            }
+        }
         if wasFullScreen {
             guard await leaveFullScreen(window) else { return }
         }
-        let screens = Displays.current()
-        guard let frame = window.frame,
-              let from = ScreenLayout.screenIndex(for: frame, in: screens),
-              let to = ScreenLayout.neighbor(of: from, in: screens, direction: direction)
-        else {
-            logger.info("no other display to move to")
-            if wasFullScreen { window.setFullScreen(true) }
+        if !moveFrame(of: window, to: destination) {
+            logger.info("could not move the window to the requested display")
             NSSound.beep()
-            return
         }
-        let target = ScreenLayout.moveRect(frame, from: screens[from].visibleFrame, to: screens[to].visibleFrame)
-        window.setFrame(target)
         if wasFullScreen {
             await pause(seconds: 0.3)
             window.setFullScreen(true)
@@ -165,6 +191,27 @@ final class WindowManager {
                 logger.info("the window did not report full screen again within the timeout")
             }
         }
+    }
+
+    private func moveFrame(of window: AXWindow, to destination: DisplayDestination) -> Bool {
+        let displays = NSScreen.screens
+        let screens = Displays.layout(of: displays)
+        guard let frame = window.frame, let from = ScreenLayout.screenIndex(for: frame, in: screens) else { return false }
+        let to: Int?
+        switch destination {
+        case .direction(let direction):
+            to = ScreenLayout.neighbor(of: from, in: screens, direction: direction)
+        case .id(let id):
+            to = displays.firstIndex(where: { Displays.id(of: $0) == id })
+        }
+        guard let to else { return false }
+        if from == to, frame.intersects(screens[to].frame) { return true }
+        let moved = ScreenLayout.moveRect(frame, from: screens[from].visibleFrame, to: screens[to].visibleFrame)
+        guard window.setFrame(moved), let updated = window.frame else { return false }
+        if updated.intersects(screens[to].frame), ScreenLayout.screenIndex(for: updated, in: screens) == to { return true }
+        // Some apps accept the size but refuse the position.
+        window.setFrame(frame)
+        return false
     }
 
     private func leaveFullScreen(_ window: AXWindow) async -> Bool {
