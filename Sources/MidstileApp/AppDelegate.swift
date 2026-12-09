@@ -89,7 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setUpStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            let resources = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module
+            let isPackagedApp = Bundle.main.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL"
+            let resources = isPackagedApp ? Bundle.main : Bundle.module
             let image = resources.url(forResource: "MenuBarIcon", withExtension: "png")
                 .flatMap { NSImage(contentsOf: $0) }
                 ?? NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: "Midstile")
