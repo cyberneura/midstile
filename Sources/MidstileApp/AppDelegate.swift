@@ -3,11 +3,18 @@ import MidstileCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private enum MenuCommand {
+        case window(WindowCommand)
+        case showDisplayNumbers
+    }
+
     private var statusItem: NSStatusItem?
     private let windowManager = WindowManager()
     private let hotKeys = HotKeyCenter()
-    private var chord = ChordDetector()
-    private var flagsMonitors: [Any] = []
+    private let chordKeyboard = ChordKeyboard()
+    private let displayNumbers = DisplayNumbers()
+    private var chordMenu: NSMenu?
+    private var chordShortcut: ChordMenuShortcut?
     private var trustTimer: Timer?
     private var accessibilityItem: NSMenuItem?
 
@@ -26,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotKeys.onPress = { [weak self] action in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.windowManager.perform(action, target: .focusedWindow(pid: self.frontmostTargetPID()))
+                self.windowManager.perform(.action(action), target: .focusedWindow(pid: self.frontmostTargetPID()))
             }
         }
         let failed = hotKeys.registerDefaults()
@@ -36,11 +43,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Prompts on first launch. The ⌘+⌘ monitor only receives key events
         // once access is granted, so it is installed when it is.
-        if AX.isTrusted(prompt: true) {
-            installChordMonitors()
-        } else {
+        if !AX.isTrusted(prompt: true) || !installChordKeyboard() {
             waitForTrust()
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        chordKeyboard.stop()
+        displayNumbers.hide()
+    }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        displayNumbers.hide()
     }
 
     // MARK: - Target app
@@ -91,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rebuildStatusMenu(_ menu: NSMenu) {
         menu.removeAllItems()
         addActionItems(to: menu)
+        addDisplayItems(to: menu, displays: Displays.numbered(), chordMenu: false)
         menu.addItem(.separator())
 
         let trusted = AX.isTrusted(prompt: false)
@@ -117,8 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quit)
     }
 
-    /// The window actions, grouped, each showing its global shortcut.
-    private func addActionItems(to menu: NSMenu) {
+    private func addActionItems(to menu: NSMenu, chordMenu: Bool = false) {
         var lastGroup: Int?
         for action in WindowAction.allCases {
             if let lastGroup, lastGroup != action.group {
@@ -126,12 +140,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             lastGroup = action.group
             let hotKey = action.defaultHotKey
-            let item = NSMenuItem(title: action.title, action: #selector(runMenuAction(_:)), keyEquivalent: hotKey.menuKeyEquivalent)
-            item.keyEquivalentModifierMask = Self.modifierFlags(hotKey.modifiers)
-            item.representedObject = action.rawValue
-            item.target = self
+            let item = commandItem(
+                title: action.title,
+                command: .window(.action(action)),
+                key: chordMenu ? action.chordMenuKey : hotKey.menuKeyEquivalent
+            )
+            if !chordMenu { item.keyEquivalentModifierMask = Self.modifierFlags(hotKey.modifiers) }
             menu.addItem(item)
         }
+    }
+
+    private func addDisplayItems(to menu: NSMenu, displays: [Displays.Numbered], chordMenu: Bool) {
+        guard !displays.isEmpty else { return }
+        menu.addItem(.separator())
+        menu.addItem(commandItem(
+            title: "Show Display Numbers",
+            command: .showDisplayNumbers,
+            key: chordMenu ? ChordMenuShortcut.showDisplayNumbersKey : ""
+        ))
+        for display in displays {
+            guard let id = display.id else { continue }
+            menu.addItem(commandItem(
+                title: "Move to Display \(display.number) — \(display.screen.localizedName)",
+                command: .window(.moveToDisplay(id)),
+                key: chordMenu ? ChordMenuShortcut.key(forDisplayNumber: display.number) ?? "" : ""
+            ))
+        }
+    }
+
+    private func commandItem(title: String, command: MenuCommand, key: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(runMenuAction(_:)), keyEquivalent: key)
+        item.keyEquivalentModifierMask = []
+        item.representedObject = command
+        item.target = self
+        return item
     }
 
     private static func modifierFlags(_ modifiers: HotKey.Modifiers) -> NSEvent.ModifierFlags {
@@ -155,9 +197,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func runMenuAction(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let action = WindowAction(rawValue: raw) else { return }
+        guard let command = sender.representedObject as? MenuCommand else { return }
         let target = menuTarget ?? .focusedWindow(pid: frontmostTargetPID())
-        windowManager.perform(action, target: target)
+        run(command, target: target)
+    }
+
+    private func run(_ command: MenuCommand, target: WindowTarget) {
+        switch command {
+        case .window(let command):
+            windowManager.perform(command, target: target)
+        case .showDisplayNumbers:
+            displayNumbers.show()
+        }
     }
 
     @objc private func openAccessibilitySettings() {
@@ -190,47 +241,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func waitForTrust() {
         trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
-                guard let self, AX.isTrusted(prompt: false) else { return }
+                guard let self, AX.isTrusted(prompt: false), self.installChordKeyboard() else { return }
                 timer.invalidate()
                 self.trustTimer = nil
-                self.installChordMonitors()
             }
         }
     }
 
-    private func installChordMonitors() {
-        guard flagsMonitors.isEmpty else { return }
-        // The global monitor sees keys typed into other apps (which needs the
-        // Accessibility permission); the local one covers Midstile's own
-        // windows, which the global monitor never sees.
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
-            let flags = event.modifierFlags.rawValue
-            MainActor.assumeIsolated {
-                self?.handleFlags(flags)
-            }
-        }) {
-            flagsMonitors.append(global)
+    private func installChordKeyboard() -> Bool {
+        chordKeyboard.onChord = { [weak self] in self?.beginChordMenu() }
+        guard chordKeyboard.install() else {
+            logger.error("left+right Command keyboard monitor could not be installed")
+            return false
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
-            let flags = event.modifierFlags.rawValue
-            MainActor.assumeIsolated {
-                self?.handleFlags(flags)
-            }
-            return event
-        }) {
-            flagsMonitors.append(local)
-        }
-        logger.info("left+right Command monitor installed")
+        logger.info("left+right Command keyboard monitor installed")
+        return true
     }
 
-    private func handleFlags(_ flags: UInt) {
-        guard chord.update(flags: flags) else { return }
-        // Deferred to the next turn of the run loop: popping a menu up blocks
-        // in a tracking loop, which must not happen inside the event monitor.
+    private func beginChordMenu() {
+        guard chordKeyboard.onShortcut == nil else { return }
+        // Accept keys as soon as the chord fires, including while the target
+        // window is being looked up. Open the menu outside the tap callback.
+        chordKeyboard.onShortcut = { [weak self] shortcut in
+            guard let self else { return false }
+            if self.chordShortcut == nil {
+                self.chordShortcut = shortcut
+                if let menu = self.chordMenu {
+                    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+                        menu.cancelTrackingWithoutAnimation()
+                    }
+                }
+            }
+            return true
+        }
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                self?.showChordMenu()
-            }
+            self?.showChordMenu()
         }
     }
 
@@ -238,7 +283,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// action, applied to the window under the pointer, or to the frontmost
     /// window when the pointer is not over one (desktop, Dock, menu bar).
     private func showChordMenu() {
+        defer {
+            chordKeyboard.onShortcut = nil
+            chordShortcut = nil
+            chordMenu = nil
+        }
         let frontmost = frontmostTargetPID()
+        let displays = Displays.numbered()
         // Read once: the window is chosen at this point and the menu opens
         // here, even if the pointer moves while Accessibility is queried.
         let pointer = PointerWindow.location()
@@ -262,14 +313,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
-        addActionItems(to: menu)
+        addActionItems(to: menu, chordMenu: true)
+        addDisplayItems(to: menu, displays: displays, chordMenu: true)
 
         // Activating Midstile lets the menu take the keyboard (arrow keys and
         // Return). The target was captured above; afterwards the app that was
         // frontmost gets the focus back, so acting on a window under the
         // pointer does not move the focus away from where the user was typing.
+        if chordShortcut == nil {
+            let selected = presentChordMenu(menu, at: pointer, target: target, frontmost: frontmost)
+            if selected { return }
+        }
+        guard let chordShortcut else { return }
+        switch chordShortcut {
+        case .action(let action):
+            run(.window(.action(action)), target: target)
+        case .displayNumber(let number):
+            guard let id = displays.first(where: { $0.number == number })?.id else {
+                NSSound.beep()
+                return
+            }
+            run(.window(.moveToDisplay(id)), target: target)
+        case .showDisplayNumbers:
+            run(.showDisplayNumbers, target: target)
+        }
+    }
+
+    private func presentChordMenu(_ menu: NSMenu, at pointer: CGPoint?, target: WindowTarget, frontmost: pid_t?) -> Bool {
         menuTarget = target
         NSApp.activate()
+        defer {
+            menuTarget = nil
+            chordMenu = nil
+            if let frontmost {
+                NSRunningApplication(processIdentifier: frontmost)?.activate(options: [])
+            }
+        }
         var menuLocation = NSEvent.mouseLocation
         if let pointer, let primary = NSScreen.screens.first {
             menuLocation = CoordinateConverter.cocoaRect(
@@ -277,11 +356,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 primaryScreenHeight: primary.frame.maxY
             ).origin
         }
-        menu.popUp(positioning: nil, at: menuLocation, in: nil)
-        // The modifiers were consumed by the menu; start the chord afresh.
-        chord.reset()
-        if let frontmost {
-            NSRunningApplication(processIdentifier: frontmost)?.activate(options: [])
-        }
+        guard chordShortcut == nil else { return false }
+        chordMenu = menu
+        return menu.popUp(positioning: nil, at: menuLocation, in: nil)
     }
 }

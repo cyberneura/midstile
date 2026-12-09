@@ -105,6 +105,23 @@ public enum WindowAction: String, CaseIterable, Sendable {
         }
     }
 
+    /// The key to press while the left + right Command menu is open.
+    public var chordMenuKey: String {
+        switch self {
+        case .leftHalf: return "l"
+        case .rightHalf: return "r"
+        case .maximize: return "m"
+        case .toggleFullScreen: return "f"
+        case .splitViewLeft: return "a"
+        case .splitViewRight: return "d"
+        case .previousDisplay: return "p"
+        case .nextDisplay: return "n"
+        case .rescueOffscreenWindows: return "e"
+        case .tileWindows: return "t"
+        case .gentleArrange: return "g"
+        }
+    }
+
     /// The default global shortcut. All of them use ⌃⌥ as the base, which no
     /// macOS default shortcut is built on (the system's own tiling shortcuts
     /// use Fn+⌃).
@@ -122,6 +139,33 @@ public enum WindowAction: String, CaseIterable, Sendable {
         case .rescueOffscreenWindows: return .letter(KeyCode.r, "r", [.control, .option])
         case .tileWindows: return .letter(KeyCode.t, "t", [.control, .option])
         case .gentleArrange: return .letter(KeyCode.g, "g", [.control, .option])
+        }
+    }
+}
+
+public enum ChordMenuShortcut: Equatable, Sendable {
+    case action(WindowAction)
+    case displayNumber(Int)
+    case showDisplayNumbers
+
+    public static let showDisplayNumbersKey = "i"
+
+    public static func key(forDisplayNumber number: Int) -> String? {
+        (1...9).contains(number) ? String(number) : nil
+    }
+
+    /// The menu accepts these keys with Command still held or after release.
+    public init?(key: String, flags: UInt) {
+        guard flags & ModifierBits.cancelling == 0 else { return nil }
+        let key = key.lowercased()
+        if let action = WindowAction.allCases.first(where: { $0.chordMenuKey == key }) {
+            self = .action(action)
+        } else if key == Self.showDisplayNumbersKey {
+            self = .showDisplayNumbers
+        } else if let number = Int(key), Self.key(forDisplayNumber: number) == key {
+            self = .displayNumber(number)
+        } else {
+            return nil
         }
     }
 }

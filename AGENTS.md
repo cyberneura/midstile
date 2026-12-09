@@ -5,7 +5,7 @@ Guidance for people and agents working on Midstile.
 ## Layout
 
 - `Sources/MidstileCore/` — pure logic, no AppKit and no Accessibility. Geometry (coordinate conversion, placements, display ordering, moving between displays, clamping), off-screen detection, grid tiling, gentle arrange, the left/right Command chord state machine, the decision for the window under the pointer, the Split View menu title matching, the action list with default shortcuts, and the generated `Licenses.swift`. Everything here is covered by `Tests/MidstileCoreTests`.
-- `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `PointerWindow.swift` finds the window under the pointer, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `AppDelegate.swift` owns the status item, the menus and the ⌘+⌘ monitor.
+- `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `PointerWindow.swift` finds the window under the pointer, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `ChordKeyboard.swift` handles the ⌘+⌘ chord and its menu shortcuts, `DisplayNumbers.swift` shows display numbers, and `AppDelegate.swift` owns the status item and menus.
 - `packaging/Info.plist` — the Info.plist of the assembled `Midstile.app`. `Sources/MidstileApp/Info.plist` is a different, development-only file linked into the bare executable so `swift run` behaves as an agent.
 - `scripts/make-app.sh` assembles `dist/Midstile.app`; `scripts/generate-third-party-notices.sh` writes the notices (run it after adding a dependency or changing LICENSE).
 - `VERSION` is the app version (`make-app.sh` writes it into the bundle). Pushing an unreleased `VERSION` to `main` releases it (see "Releases").
@@ -34,13 +34,15 @@ Halves and maximize use the display's `visibleFrame` (without menu bar and Dock)
 
 ## Left + right Command detection
 
-A global `NSEvent` monitor for `.flagsChanged` (plus a local one for Midstile's own windows) feeds `event.modifierFlags.rawValue` to `ChordDetector`. The raw value carries the device-dependent bits that tell the keys apart: `NX_DEVICELCMDKEYMASK` (0x08) and `NX_DEVICERCMDKEYMASK` (0x10). The detector:
+A session event tap feeds the raw flags of `.flagsChanged` events to `ChordDetector`. The raw value carries the device-dependent bits that tell the keys apart: `NX_DEVICELCMDKEYMASK` (0x08) and `NX_DEVICERCMDKEYMASK` (0x10). The detector:
 
 - triggers once when both bits are set and no Shift / Control / Option / Fn is held (Caps Lock is ignored);
 - does not trigger again while both are held; releasing either re-arms it;
 - if another modifier is held together with a Command key, cancels until both Command keys are up.
 
-The menu is popped up on the next run-loop turn (not inside the monitor), Midstile activates itself so the menu takes the keyboard, and the app that was frontmost (captured before activation) is re-activated before the action runs. The global monitor needs the Accessibility permission; the app installs it once `AXIsProcessTrusted` turns true (polled every 2 s).
+The menu is popped up on the next run-loop turn. Midstile activates itself so the menu takes the keyboard, and the app that was frontmost is re-activated before the action runs. The event tap is installed once `AXIsProcessTrusted` turns true (polled every 2 s). The tap handles menu shortcut keys during the native menu's tracking loop and accepts them with or without Command held. A key pressed as the menu opens is applied to the captured target.
+
+Displays are numbered using `ScreenLayout.ordered`. A move menu item captures the display ID so it still targets the same display after a layout change. The number overlays use click-through panels, dismissed by a mouse-down anywhere or after five seconds.
 
 ### The chord menu's target window
 
