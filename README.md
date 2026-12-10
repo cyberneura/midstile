@@ -72,7 +72,7 @@ scripts/make-dmg.sh          # dist/Midstile-<version>.dmg from that app
 
 A bare `swift run` binary gets its Accessibility permission as whatever launched it (Terminal, for example); `Midstile.app` from `make-app.sh` gets its own entry. An ad-hoc signed build changes its signature on every build, so after rebuilding you may have to remove and re-add Midstile in the Accessibility list.
 
-The j-menu entry **Build and install to /Applications** signs with the Cyberneura Developer ID, notarizes through the `cyberneura-notary` Keychain profile, and validates the stapled app with Gatekeeper before installing it. Set `MIDSTILE_SIGNING_IDENTITY` and `NOTARY_PROFILE` to select a different signing identity and Keychain profile.
+`scripts/local-deploy.sh` (also the j-menu entry **Build and install to /Applications**) signs with the Cyberneura Developer ID, notarizes through the `cyberneura-notary` Keychain profile, and validates the stapled app with Gatekeeper before installing it. Set `MIDSTILE_SIGNING_IDENTITY` and `NOTARY_PROFILE` to select a different signing identity and Keychain profile.
 
 Midstile uses only Apple frameworks (Foundation, AppKit, CoreGraphics, ApplicationServices, Carbon) and has no package dependencies. `scripts/generate-third-party-notices.sh` regenerates `THIRD-PARTY-NOTICES.txt` and the copy compiled into the app; CI checks they are current.
 

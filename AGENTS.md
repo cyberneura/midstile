@@ -8,7 +8,7 @@ Guidance for people and agents working on Midstile.
 - `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `PointerWindow.swift` finds the window under the pointer, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `ChordKeyboard.swift` handles the ⌘+⌘ chord and its menu shortcuts, `DisplayNumbers.swift` shows display numbers, and `AppDelegate.swift` owns the status item and menus.
 - `packaging/Info.plist` — the Info.plist of the assembled `Midstile.app`. `Sources/MidstileApp/Info.plist` is a different, development-only file linked into the bare executable so `swift run` behaves as an agent.
 - `packaging/Artwork/` holds the app icon masters for the large and small macOS icon sizes. `packaging/Resources/` holds the compiled icon and asset catalog. The separate menu bar template lives in `Sources/MidstileApp/Resources/`.
-- `scripts/make-app.sh` assembles `dist/Midstile.app`; `scripts/generate-third-party-notices.sh` writes the notices (run it after adding a dependency or changing LICENSE).
+- `scripts/make-app.sh` assembles `dist/Midstile.app`; `scripts/local-deploy.sh` builds, notarizes and installs it as `/Applications/Midstile.app`; `scripts/generate-third-party-notices.sh` writes the notices (run it after adding a dependency or changing LICENSE).
 - `VERSION` is the app version (`make-app.sh` writes it into the bundle). Pushing an unreleased `VERSION` to `main` releases it (see "Releases").
 - `scripts/make-dmg.sh` packs the app into `dist/Midstile-<version>.dmg`; `scripts/notarize.sh` notarizes and staples an app or dmg; `scripts/release-decide.sh`, `scripts/check-release-tag.sh` and `scripts/release.sh` belong to the release workflow.
 
@@ -18,7 +18,7 @@ Keep new logic in Core whenever it can be expressed without AppKit, and test it 
 
 Midstile is AppKit/Carbon/Accessibility code, so it only compiles on macOS.
 
-- **On a Mac**: `swift build` and `swift test`. Claude Code's command sandbox blocks the Swift build system's writes (`Operation not permitted` on `manifest.json`, also with `--build-system native` and a scratch path in `$TMPDIR`), so they need the sandbox turned off. `.j-menu.yaml` has entries to run the debug build (optionally with a log stream) and to build and install `/Applications/Midstile.app`.
+- **On a Mac**: `swift build` and `swift test`. Claude Code's command sandbox blocks the Swift build system's writes (`Operation not permitted` on `manifest.json`, also with `--build-system native` and a scratch path in `$TMPDIR`), so they need the sandbox turned off. `.j-menu.yaml` has entries to run the debug build (optionally with a log stream) and to build and install `/Applications/Midstile.app` (`scripts/local-deploy.sh`).
 - **On Linux** (no Swift toolchain): **the `test` job of `.github/workflows/test.yml` (macOS, `swift build` + `swift test`) is the compiler**: push, read the failure (`gh run view <id> --log-failed`), fix, push again.
 
 A passing build and test run means the code compiles and Core's tests pass; it says nothing about runtime behaviour, which needs a real Mac with the Accessibility permission granted. When logic depends on how macOS reports windows (AX hit tests, the window list, window levels), measure it with a small script before building on it: `swift some.swift` run from a terminal that has the Accessibility permission. AppKit calls such as `NSWindow.windowNumber(at:belowWindowWithWindowNumber:)` need `_ = NSApplication.shared` first, or they return 0.
