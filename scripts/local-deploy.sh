@@ -29,6 +29,10 @@ fi
 
 pkill -x midstile-app || true
 
+# An interrupt between moving the old app aside and putting the new one in
+# place would otherwise leave no app at $APP.
+trap '[ -e "$APP" ] || [ ! -e "$OLD" ] || mv "$OLD" "$APP"; exit 130' INT TERM HUP
+
 if [ -e "$APP" ]; then
   mv "$APP" "$OLD"
 fi
@@ -38,10 +42,16 @@ if ! mv "$NEW" "$APP"; then
   exit 1
 fi
 
+trap - INT TERM HUP
+
 if ! open "$APP"; then
   rm -rf "$APP"
-  [ ! -e "$OLD" ] || mv "$OLD" "$APP"
-  echo "The new build did not launch; the previous one is back in place." >&2
+  if [ -e "$OLD" ]; then
+    mv "$OLD" "$APP"
+    echo "The new build did not launch; the previous one is back in place." >&2
+  else
+    echo "The new build did not launch and has been removed." >&2
+  fi
   exit 1
 fi
 
