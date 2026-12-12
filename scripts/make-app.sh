@@ -41,7 +41,8 @@ BIN_PATH=$(swift build -c release "${ARCHS[@]}" --show-bin-path)
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_PATH/midstile-app" "$APP/Contents/MacOS/midstile-app"
 cp packaging/Resources/icon.icns packaging/Resources/Assets.car \
-  Sources/MidstileApp/Resources/MenuBarIcon.png "$APP/Contents/Resources/"
+  Sources/MidstileApp/Resources/MenuBarIcon.png \
+  Sources/MidstileApp/Resources/MenuBarIconAwake.png "$APP/Contents/Resources/"
 
 archs=$(lipo -archs "$APP/Contents/MacOS/midstile-app")
 case "$archs" in

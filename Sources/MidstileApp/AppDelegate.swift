@@ -7,6 +7,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case window(WindowCommand)
         case showDisplayNumbers
         case toggleDisplayMirroring
+        case preventScreenSaver
+        case preventScreenSaverForLimitedTime
+        case allowScreenSaver
     }
 
     private var statusItem: NSStatusItem?
@@ -14,6 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let hotKeys = HotKeyCenter()
     private let chordKeyboard = ChordKeyboard()
     private let displayNumbers = DisplayNumbers()
+    private let screenSaverBlocker = ScreenSaverBlocker()
+    private lazy var timeLimitWindow = TimeLimitWindow { [weak self] end in
+        self?.screenSaverBlocker.start(.until(end))
+    }
+    /// The item in the menu that was built last.
+    private weak var screenSaverItem: NSMenuItem?
     private var chordMenu: NSMenu?
     private var trustTimer: Timer?
     private var accessibilityItem: NSMenuItem?
@@ -28,6 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
+        screenSaverBlocker.onChange = { [weak self] in
+            guard let self else { return }
+            self.updateStatusIcon()
+            // The time limit can end while a menu is open.
+            if let item = self.screenSaverItem { self.updateScreenSaverItem(item) }
+        }
         trackFrontmostApp()
 
         hotKeys.onPress = { [weak self] action in
@@ -89,29 +104,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setUpStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = item.button {
-            let isPackagedApp = Bundle.main.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL"
-            let resources = isPackagedApp ? Bundle.main : Bundle.module
-            let image = resources.url(forResource: "MenuBarIcon", withExtension: "png")
-                .flatMap { NSImage(contentsOf: $0) }
-                ?? NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: "Midstile")
-            image?.size = NSSize(width: 18, height: 18)
-            image?.accessibilityDescription = "Midstile"
-            image?.isTemplate = true
-            button.image = image
-            button.toolTip = "Midstile"
-        }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
+        updateStatusIcon()
         rebuildStatusMenu(menu)
+    }
+
+    private func updateStatusIcon() {
+        guard let button = statusItem?.button else { return }
+        let isAwake = screenSaverBlocker.session != nil
+        let description = isAwake ? "Midstile — Screen Saver Prevented" : "Midstile"
+        let isPackagedApp = Bundle.main.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL"
+        let resources = isPackagedApp ? Bundle.main : Bundle.module
+        let image = resources.url(forResource: isAwake ? "MenuBarIconAwake" : "MenuBarIcon", withExtension: "png")
+            .flatMap { NSImage(contentsOf: $0) }
+            ?? NSImage(systemSymbolName: isAwake ? "bolt.fill" : "rectangle.split.2x1", accessibilityDescription: nil)
+        image?.size = NSSize(width: 18, height: 18)
+        image?.accessibilityDescription = description
+        image?.isTemplate = true
+        button.image = image
+        button.toolTip = description
     }
 
     private func rebuildStatusMenu(_ menu: NSMenu) {
         menu.removeAllItems()
         addActionItems(to: menu)
         addDisplayItems(to: menu, displays: Displays.numbered(), chordMenu: false)
+        addScreenSaverItem(to: menu)
         menu.addItem(.separator())
 
         let trusted = AX.isTrusted(prompt: false)
@@ -183,6 +204,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(mirror)
     }
 
+    private func addScreenSaverItem(to menu: NSMenu) {
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        item.submenu = NSMenu()
+        updateScreenSaverItem(item)
+        menu.addItem(.separator())
+        menu.addItem(item)
+        screenSaverItem = item
+    }
+
+    private func updateScreenSaverItem(_ item: NSMenuItem) {
+        guard let submenu = item.submenu else { return }
+        submenu.removeAllItems()
+        if #available(macOS 14.4, *) { item.subtitle = nil }
+        if let session = screenSaverBlocker.session {
+            item.title = "Screen Saver Prevented"
+            if case .until(let end) = session {
+                let until = ScreenSaverPrevention.untilText(end, now: Date())
+                if #available(macOS 14.4, *) {
+                    item.subtitle = until
+                } else {
+                    item.title += " — \(until)"
+                }
+            }
+            submenu.addItem(commandItem(title: "Allow Screen Saver", command: .allowScreenSaver, key: ""))
+        } else {
+            item.title = "Prevent Screen Saver"
+            submenu.addItem(commandItem(title: "Indefinitely", command: .preventScreenSaver, key: ""))
+            submenu.addItem(commandItem(title: "For a Limited Time…", command: .preventScreenSaverForLimitedTime, key: ""))
+        }
+    }
+
     private func commandItem(title: String, command: MenuCommand, key: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(runMenuAction(_:)), keyEquivalent: key)
         item.keyEquivalentModifierMask = []
@@ -225,6 +277,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             displayNumbers.show()
         case .toggleDisplayMirroring:
             DisplayMirror.toggle()
+        case .preventScreenSaver:
+            screenSaverBlocker.start(.indefinite)
+        case .preventScreenSaverForLimitedTime:
+            // The ⌘+⌘ menu gives the focus back to the previous app after its
+            // action has run; the window has to take it after that.
+            DispatchQueue.main.async { self.timeLimitWindow.show() }
+        case .allowScreenSaver:
+            screenSaverBlocker.stop()
         }
     }
 
@@ -311,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(header)
         addActionItems(to: menu, chordMenu: true)
         addDisplayItems(to: menu, displays: displays, chordMenu: true)
+        addScreenSaverItem(to: menu)
 
         // Activating Midstile lets the menu take the keyboard (arrow keys and
         // Return). The target was captured above; afterwards the app that was
