@@ -147,8 +147,10 @@ public enum ChordMenuShortcut: Equatable, Sendable {
     case action(WindowAction)
     case displayNumber(Int)
     case showDisplayNumbers
+    case toggleDisplayMirroring
 
     public static let showDisplayNumbersKey = "i"
+    public static let toggleDisplayMirroringKey = "o"
 
     public static func key(forDisplayNumber number: Int) -> String? {
         (1...9).contains(number) ? String(number) : nil
@@ -168,6 +170,8 @@ public enum ChordMenuShortcut: Equatable, Sendable {
             self = .action(action)
         } else if key == Self.showDisplayNumbersKey {
             self = .showDisplayNumbers
+        } else if key == Self.toggleDisplayMirroringKey {
+            self = .toggleDisplayMirroring
         } else {
             return nil
         }

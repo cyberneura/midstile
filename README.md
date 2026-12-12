@@ -25,6 +25,7 @@ Or download `Midstile-<version>.dmg` from [Releases](https://github.com/cyberneu
     If none is found (non-AppKit apps, apps without a standard Window menu, or a non-English system language), it falls back to the normal half and writes a line to the log.
 - **Move a window to another display**, keeping its relative position and size. Choose a display by number from either menu or use the next/previous shortcuts. This also works for **full-screen windows**: Midstile takes the window out of full screen, waits for macOS to report it has left, moves it, and puts it back into full screen on the new display. Displays are numbered from 1, left to right and then top to bottom. Next/previous wraps around.
 - **Show Display Numbers** displays each number on its corresponding screen for five seconds or until you click anywhere.
+- **Mirror All Displays to Main** makes every other display a copy of the main one, so a screen sharing (VNC) client sees one display instead of a very wide desktop. Choose it again to go back to the previous arrangement. No display is disabled, and the mirroring is temporary: macOS undoes it when Midstile quits.
 - **Left + right Command menu**: press both Command keys together (and nothing else) to open a menu at the mouse pointer with every action. The action applies to the window under the pointer (or, when the pointer is on the desktop, the Dock or the menu bar, to the frontmost window); the menu's first line names its app. Tile and Gentle Arrange use that window's display. The focus stays where it was, except for Split View, which has to bring the target app to the front.
 - **Rescue off-screen windows**: every window that reaches even partly past the visible area (off the edge of the displays, under the menu bar, behind the Dock) is moved by the least amount that makes it entirely visible, onto the display holding most of it (the nearest display for a window on none, such as one left behind by an unplugged monitor). It is shrunk only if it is larger than that display. A window spanning two displays is left alone as long as every part of it is visible.
 - **Tile windows**: one shot — the visible standard windows on the current display are tiled into a grid.
@@ -50,6 +51,7 @@ Global window shortcuts use ⌃⌥ (Control + Option). To use a key in the left 
 | Tile Windows | ⌃⌥T | T |
 | Gentle Arrange | ⌃⌥G | G |
 | Show Display Numbers | | I |
+| Mirror All Displays to Main | | O |
 | Move to a numbered display | | 1–9 |
 
 Shortcuts are not configurable yet. A shortcut another app already holds is skipped (and logged); the action is still available from the menus.
