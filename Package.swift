@@ -19,7 +19,7 @@ let package = Package(
             name: "MidstileApp",
             dependencies: ["MidstileCore"],
             exclude: ["Info.plist"],
-            resources: [.copy("Resources/MenuBarIcon.png")],
+            resources: [.copy("Resources/MenuBarIcon.png"), .copy("Resources/MenuBarIconAwake.png")],
             linkerSettings: [
                 // Embeds an Info.plist into the bare executable so that
                 // `swift run midstile-app` comes up as an agent (no Dock icon).
