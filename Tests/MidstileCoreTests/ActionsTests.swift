@@ -28,7 +28,7 @@ final class ActionsTests: XCTestCase {
     }
 
     func testChordMenuKeysAreDistinctAndDoNotOverlapDisplayNumbers() {
-        let keys = WindowAction.allCases.map(\.chordMenuKey) + [ChordMenuShortcut.showDisplayNumbersKey]
+        let keys = WindowAction.allCases.map(\.chordMenuKey) + [ChordMenuShortcut.showDisplayNumbersKey, ChordMenuShortcut.toggleDisplayMirroringKey]
         XCTAssertEqual(Set(keys).count, keys.count)
         for action in WindowAction.allCases {
             XCTAssertEqual(ChordMenuShortcut(key: action.chordMenuKey, flags: 0), .action(action))
@@ -48,6 +48,7 @@ final class ActionsTests: XCTestCase {
         XCTAssertEqual(ChordMenuShortcut(key: "2", flags: held), .displayNumber(2))
         XCTAssertEqual(ChordMenuShortcut(key: "F", flags: ModifierBits.capsLock), .action(.toggleFullScreen))
         XCTAssertEqual(ChordMenuShortcut(key: "i", flags: 0), .showDisplayNumbers)
+        XCTAssertEqual(ChordMenuShortcut(key: "o", flags: held), .toggleDisplayMirroring)
         for modifier in [ModifierBits.shift, ModifierBits.control, ModifierBits.option, ModifierBits.function] {
             XCTAssertNil(ChordMenuShortcut(key: "f", flags: held | modifier))
         }

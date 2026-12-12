@@ -4,8 +4,8 @@ Guidance for people and agents working on Midstile.
 
 ## Layout
 
-- `Sources/MidstileCore/` — pure logic, no AppKit and no Accessibility. Geometry (coordinate conversion, placements, display ordering, moving between displays, clamping), off-screen detection, grid tiling, gentle arrange, the left/right Command chord state machine, the decision for the window under the pointer, the Split View menu title matching, the action list with default shortcuts, and the generated `Licenses.swift`. Everything here is covered by `Tests/MidstileCoreTests`.
-- `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `PointerWindow.swift` finds the window under the pointer, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `ChordKeyboard.swift` handles the ⌘+⌘ chord and its menu shortcuts, `DisplayNumbers.swift` shows display numbers, and `AppDelegate.swift` owns the status item and menus.
+- `Sources/MidstileCore/` — pure logic, no AppKit and no Accessibility. Geometry (coordinate conversion, placements, display ordering, moving between displays, clamping), off-screen detection, grid tiling, gentle arrange, the left/right Command chord state machine, the decision for the window under the pointer, the display mirroring toggle, the Split View menu title matching, the action list with default shortcuts, and the generated `Licenses.swift`. Everything here is covered by `Tests/MidstileCoreTests`.
+- `Sources/MidstileApp/` — the menu bar app. `AX.swift` wraps the Accessibility C API, `WindowManager.swift` carries out actions, `PointerWindow.swift` finds the window under the pointer, `SplitViewPresser.swift` walks the Window menu, `HotKeyCenter.swift` registers Carbon hot keys, `ChordKeyboard.swift` handles the ⌘+⌘ chord and its menu shortcuts, `DisplayNumbers.swift` shows display numbers, `DisplayMirror.swift` mirrors the displays, and `AppDelegate.swift` owns the status item and menus.
 - `packaging/Info.plist` — the Info.plist of the assembled `Midstile.app`. `Sources/MidstileApp/Info.plist` is a different, development-only file linked into the bare executable so `swift run` behaves as an agent.
 - `packaging/Artwork/` holds the app icon masters for the large and small macOS icon sizes. `packaging/Resources/` holds the compiled icon and asset catalog. The separate menu bar template lives in `Sources/MidstileApp/Resources/`.
 - `scripts/make-app.sh` assembles `dist/Midstile.app`; `scripts/local-deploy.sh` builds, notarizes and installs it as `/Applications/Midstile.app`; `scripts/generate-third-party-notices.sh` writes the notices (run it after adding a dependency or changing LICENSE).
@@ -72,6 +72,12 @@ The focus is not moved to the target: after the menu, the previously frontmost a
 4. Wait 0.3 s, set `AXFullScreen` to true, and poll until it reads true (logged if not).
 
 `AXFullScreen` is not in the AX headers but every AppKit window exposes it. Actions are serialised in `WindowManager`, so a second shortcut during this sequence waits.
+
+## Mirroring all displays to the main one
+
+`DisplayMirror` sets the mirror source of every other online display to the main one with `CGConfigureDisplayMirrorOfDisplay`, completed with `.forAppOnly`: macOS restores the arrangement when the process ends, also on a crash. Never disable displays instead: a disabled DisplayLink display is destroyed and needs a restart to come back.
+
+`DisplayMirroring.toggle` (Core, tested) treats any mirroring as "on", whoever set it up, and turns it off by setting the mirror source of the mirroring displays to null; macOS then restores their previous positions and resolutions. This is `.forAppOnly` too, so mirroring set up in System Settings returns when Midstile quits. `CGRestorePermanentDisplayConfiguration` is not used: measured on macOS 27, it left a session-only layout unchanged. `NSScreen.screens` leaves out mirroring displays; use the online display list to see them. A display connected while mirroring is not mirrored until the toggle is turned off and on.
 
 ## Rescuing off-screen windows
 

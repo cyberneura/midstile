@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private enum MenuCommand {
         case window(WindowCommand)
         case showDisplayNumbers
+        case toggleDisplayMirroring
     }
 
     private var statusItem: NSStatusItem?
@@ -171,6 +172,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 key: chordMenu ? ChordMenuShortcut.key(forDisplayNumber: display.number) ?? "" : ""
             ))
         }
+        let online = DisplayMirror.displays()
+        guard online.count > 1 else { return }
+        let mirror = commandItem(
+            title: "Mirror All Displays to Main",
+            command: .toggleDisplayMirroring,
+            key: chordMenu ? ChordMenuShortcut.toggleDisplayMirroringKey : ""
+        )
+        mirror.state = DisplayMirroring.isMirroring(online) ? .on : .off
+        menu.addItem(mirror)
     }
 
     private func commandItem(title: String, command: MenuCommand, key: String) -> NSMenuItem {
@@ -213,6 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             windowManager.perform(command, target: target)
         case .showDisplayNumbers:
             displayNumbers.show()
+        case .toggleDisplayMirroring:
+            DisplayMirror.toggle()
         }
     }
 
@@ -318,6 +330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             run(.window(.moveToDisplay(id)), target: target)
         case .showDisplayNumbers:
             run(.showDisplayNumbers, target: target)
+        case .toggleDisplayMirroring:
+            run(.toggleDisplayMirroring, target: target)
         }
     }
 
