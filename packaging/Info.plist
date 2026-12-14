@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   The Info.plist for the built app. scripts/make-app.sh copies this in with
-  the version placeholder replaced by the contents of VERSION.
+  the version placeholder replaced by the contents of VERSION, and the build
+  time placeholder by Unix seconds (a string, so this template stays a valid
+  plist). The About window shows it in the local time zone.
 
   A SwiftPM executable has no Info.plist of its own, so everything macOS reads
   about the app comes from here: its identity and the LSUIElement that keeps a
@@ -34,6 +36,8 @@
 	<string>__VERSION__</string>
 	<key>CFBundleVersion</key>
 	<string>__VERSION__</string>
+	<key>MidstileBuiltAt</key>
+	<string>__BUILT_AT__</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSApplicationCategoryType</key>

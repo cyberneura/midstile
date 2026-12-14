@@ -112,12 +112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         rebuildStatusMenu(menu)
     }
 
+    /// False for the bare executable of `swift run`.
+    private static let isPackagedApp =
+        Bundle.main.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL"
+
     private func updateStatusIcon() {
         guard let button = statusItem?.button else { return }
         let isAwake = screenSaverBlocker.session != nil
         let description = isAwake ? "Midstile — Screen Saver Prevented" : "Midstile"
-        let isPackagedApp = Bundle.main.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL"
-        let resources = isPackagedApp ? Bundle.main : Bundle.module
+        let resources = Self.isPackagedApp ? Bundle.main : Bundle.module
         let image = resources.url(forResource: isAwake ? "MenuBarIconAwake" : "MenuBarIcon", withExtension: "png")
             .flatMap { NSImage(contentsOf: $0) }
             ?? NSImage(systemSymbolName: isAwake ? "bolt.fill" : "rectangle.split.2x1", accessibilityDescription: nil)
@@ -130,6 +133,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func rebuildStatusMenu(_ menu: NSMenu) {
         menu.removeAllItems()
+        let about = NSMenuItem(title: "About Midstile", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
+        let licenses = NSMenuItem(title: "Third-Party Licenses", action: #selector(showLicenses), keyEquivalent: "")
+        licenses.target = self
+        menu.addItem(licenses)
+        menu.addItem(.separator())
         addActionItems(to: menu)
         addDisplayItems(to: menu, displays: Displays.numbered(), chordMenu: false)
         addScreenSaverItem(to: menu)
@@ -145,14 +155,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if trusted { access.state = .on }
         menu.addItem(access)
         accessibilityItem = access
+        if Self.isPackagedApp {
+            let status = StartAtLogin.status
+            let login = NSMenuItem(
+                title: LoginItem.menuTitle(for: status),
+                action: #selector(toggleStartAtLogin),
+                keyEquivalent: ""
+            )
+            login.target = self
+            login.state = LoginItem.isOn(status) ? .on : .off
+            menu.addItem(login)
+        }
 
-        menu.addItem(.separator())
-        let about = NSMenuItem(title: "About Midstile", action: #selector(showAbout), keyEquivalent: "")
-        about.target = self
-        menu.addItem(about)
-        let licenses = NSMenuItem(title: "Third-Party Licenses", action: #selector(showLicenses), keyEquivalent: "")
-        licenses.target = self
-        menu.addItem(licenses)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit Midstile", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
@@ -296,13 +310,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build"
-        NSApp.activate()
-        NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: "Midstile",
-            .applicationVersion: version,
-            .version: ""
-        ])
+        AboutWindow.show()
+    }
+
+    @objc private func toggleStartAtLogin() {
+        StartAtLogin.toggle()
     }
 
     @objc private func showLicenses() {
