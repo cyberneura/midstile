@@ -42,10 +42,6 @@ class PanelControl: NSView {
         isHighlighted ? .alternateSelectedControlTextColor : .labelColor
     }
 
-    var secondaryForeground: NSColor {
-        isHighlighted ? NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.75) : .secondaryLabelColor
-    }
-
     func fillBackground(_ shape: NSBezierPath, resting: NSColor) {
         (isHighlighted ? NSColor.controlAccentColor : resting).setFill()
         shape.fill()
@@ -126,7 +122,7 @@ final class PanelButton: PanelControl {
         right.alignment = .right
         NSAttributedString(string: key.uppercased(), attributes: [
             .font: NSFont.systemFont(ofSize: 10, weight: .medium),
-            .foregroundColor: secondaryForeground,
+            .foregroundColor: foreground,
             .paragraphStyle: right
         ]).draw(in: CGRect(x: bounds.width - 30, y: 4, width: 23, height: 13))
     }
@@ -163,7 +159,7 @@ final class DisplayButton: PanelControl {
         ])
         let nameText = NSAttributedString(string: name, attributes: [
             .font: NSFont.systemFont(ofSize: 9),
-            .foregroundColor: secondaryForeground,
+            .foregroundColor: foreground,
             .paragraphStyle: centered
         ])
         let numberHeight = numberText.size().height
