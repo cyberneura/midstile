@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import MidstileCore
 
-/// Reads the chord and filters menu shortcuts on a separate run loop. A
+/// Reads the chord and filters the panel's keys on a separate run loop. A
 /// filtering tap must return promptly even when a window's AX calls are slow.
 @MainActor
 final class ChordKeyboard {
@@ -145,7 +145,7 @@ final class ChordKeyboard {
 
             guard menuLock.withLock({ menuIsActive }) else { return false }
             // Read the translated character from the event. AppKit's event
-            // conversion can wait on the main thread while the menu opens.
+            // conversion can wait on the main thread while the panel opens.
             var character: UniChar = 0
             var length = 0
             event.keyboardGetUnicodeString(maxStringLength: 1, actualStringLength: &length, unicodeString: &character)
@@ -160,7 +160,7 @@ final class ChordKeyboard {
                 return (true, true)
             }
             guard result.consume else { return false }
-            // A second menu key can arrive before the first closes the menu.
+            // A second key can arrive before the first closes the panel.
             consumedKeys.insert(code)
             if result.close { closeMenu() }
             return true

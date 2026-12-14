@@ -23,12 +23,12 @@ Or download `Midstile-<version>.dmg` from [Releases](https://github.com/cyberneu
     3. Window ▸ Move & Resize ▸ Left / Right (macOS 15+, tiling without full screen)
 
     If none is found (non-AppKit apps, apps without a standard Window menu, or a non-English system language), it falls back to the normal half and writes a line to the log.
-- **Move a window to another display**, keeping its relative position and size. Choose a display by number from either menu or use the next/previous shortcuts. This also works for **full-screen windows**: Midstile takes the window out of full screen, waits for macOS to report it has left, moves it, and puts it back into full screen on the new display. Displays are numbered from 1, left to right and then top to bottom. Next/previous wraps around.
+- **Move a window to another display**, keeping its relative position and size. Choose a display on the panel's map or from the menu bar menu, or use the next/previous shortcuts. This also works for **full-screen windows**: Midstile takes the window out of full screen, waits for macOS to report it has left, moves it, and puts it back into full screen on the new display. Displays are numbered from 1, left to right and then top to bottom. Next/previous wraps around.
 - **Show Display Numbers** displays each number on its corresponding screen for five seconds or until you click anywhere.
 - **Mirror All Displays to Main** makes every other display a copy of the main one, so a screen sharing (VNC) client sees one display instead of a very wide desktop. Choose it again to go back to the previous arrangement. No display is disabled, and the mirroring is temporary: macOS undoes it when Midstile quits.
 - **Prevent Screen Saver** keeps the screen saver and display sleep away, either until you turn it off or for a limited time: a number of minutes, hours or days, or until a date and time. While it is on, the menu bar icon has a lightning bolt, and the menu shows the end and the time left; choose **Allow Screen Saver** there to turn it off. The Mac does not lock itself for being idle during that time, also on battery power. Closing the lid still puts it to sleep, and quitting Midstile turns the prevention off.
 - **Start at Login** in the menu bar menu opens Midstile when you log in. macOS remembers the app by its location, so turn it on from the copy in Applications. If you turn Midstile off under System Settings ▸ General ▸ Login Items, the menu item takes you back there.
-- **Left + right Command menu**: press both Command keys together (and nothing else) to open a menu at the mouse pointer with every action. The action applies to the window under the pointer (or, when the pointer is on the desktop, the Dock or the menu bar, to the frontmost window); the menu's first line names its app. Tile and Gentle Arrange use that window's display. The focus stays where it was, except for Split View, which has to bring the target app to the front.
+- **Left + right Command panel**: press both Command keys together (and nothing else) to open a panel around the mouse pointer. The actions are buttons with a picture of what they do, grouped by kind: Window, Split View, All Windows, Screen Saver and Displays. **Move to Display** is a map of your displays as they are arranged, with the window drawn where it is now; click a display to send the window there. Click a button, press its key (shown in its corner), or move with the arrow keys and press Return. Escape or a click elsewhere closes the panel. The action applies to the window under the pointer (or, when the pointer is on the desktop, the Dock or the menu bar, to the frontmost window); the panel's first line names its app. Tile and Gentle Arrange use that window's display. The focus stays where it was, except for Split View, which has to bring the target app to the front.
 - **Rescue off-screen windows**: every window that reaches even partly past the visible area (off the edge of the displays, under the menu bar, behind the Dock) is moved by the least amount that makes it entirely visible, onto the display holding most of it (the nearest display for a window on none, such as one left behind by an unplugged monitor). It is shrunk only if it is larger than that display. A window spanning two displays is left alone as long as every part of it is visible.
 - **Tile windows**: one shot — the visible standard windows on the current display are tiled into a grid.
 - **Gentle arrange**: a "weak tiling" that spreads the windows on the current display so they overlap as little as possible, keeping their sizes and staying near where they were. Windows are only shrunk when they cannot fit otherwise.
@@ -37,9 +37,9 @@ Or download `Midstile-<version>.dmg` from [Releases](https://github.com/cyberneu
 
 ## Keyboard shortcuts
 
-Global window shortcuts use ⌃⌥ (Control + Option). To use a key in the left + right Command menu, press both Command keys together, then press the listed key. You can keep holding Command or release it.
+Global window shortcuts use ⌃⌥ (Control + Option). To use a key in the left + right Command panel, press both Command keys together, then press the listed key. You can keep holding Command or release it. Previous and Next Display have no button on the panel, since the display map does their job, but their keys work.
 
-| Action | Global shortcut | Key in the Command menu |
+| Action | Global shortcut | Key in the Command panel |
 | --- | --- | --- |
 | Left Half | ⌃⌥← | L |
 | Right Half | ⌃⌥→ | R |
@@ -60,7 +60,7 @@ Shortcuts are not configurable yet. A shortcut another app already holds is skip
 
 ## Permissions
 
-Midstile moves other apps' windows through the Accessibility API, so it needs **System Settings ▸ Privacy & Security ▸ Accessibility**. It asks on first launch, and the menu bar menu has **Open Accessibility Settings…** until access is granted. The left + right Command menu starts working once access is granted (Midstile notices within a couple of seconds; no relaunch needed).
+Midstile moves other apps' windows through the Accessibility API, so it needs **System Settings ▸ Privacy & Security ▸ Accessibility**. It asks on first launch, and the menu bar menu has **Open Accessibility Settings…** until access is granted. The left + right Command panel starts working once access is granted (Midstile notices within a couple of seconds; no relaunch needed).
 
 Midstile does not need Screen Recording or Input Monitoring.
 

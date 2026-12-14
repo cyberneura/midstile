@@ -87,4 +87,50 @@ final class ScreenLayoutTests: XCTestCase {
             CGRect(x: 1240, y: 800, width: 200, height: 100)
         )
     }
+
+    func testPanelOpensCentredOnThePointer() {
+        // Arrange
+        let size = CGSize(width: 600, height: 400)
+
+        // Act
+        let frame = ScreenLayout.panelFrame(ofSize: size, centeredOn: CGPoint(x: 700, y: 450), in: [primary, left])
+
+        // Assert
+        XCTAssertEqual(frame, CGRect(x: 400, y: 250, width: 600, height: 400))
+    }
+
+    func testPanelStaysInsideTheVisibleFrameOfThePointersDisplay() {
+        // Arrange
+        let size = CGSize(width: 600, height: 400)
+        let screens = [primary, left, above]
+
+        // Act: near the menu bar of the primary, at the left display's
+        // bottom-left corner, and at the right edge of the display above.
+        let underMenuBar = ScreenLayout.panelFrame(ofSize: size, centeredOn: CGPoint(x: 1430, y: 5), in: screens)
+        let corner = ScreenLayout.panelFrame(ofSize: size, centeredOn: CGPoint(x: -1915, y: 895), in: screens)
+        let aboveEdge = ScreenLayout.panelFrame(ofSize: size, centeredOn: CGPoint(x: 2550, y: -700), in: screens)
+
+        // Assert
+        XCTAssertEqual(underMenuBar, CGRect(x: 840, y: 25, width: 600, height: 400))
+        XCTAssertEqual(corner, CGRect(x: -1920, y: 500, width: 600, height: 400))
+        XCTAssertEqual(aboveEdge, CGRect(x: 1960, y: -900, width: 600, height: 400))
+    }
+
+    func testPanelLargerThanTheVisibleFrameKeepsItsSize() {
+        // Arrange
+        let small = Screen(
+            frame: CGRect(x: 0, y: 0, width: 500, height: 300),
+            visibleFrame: CGRect(x: 0, y: 25, width: 500, height: 275)
+        )
+
+        // Act
+        let frame = ScreenLayout.panelFrame(ofSize: CGSize(width: 600, height: 400), centeredOn: CGPoint(x: 250, y: 150), in: [small])
+
+        // Assert
+        XCTAssertEqual(frame, CGRect(x: 0, y: 25, width: 600, height: 400))
+    }
+
+    func testPanelHasNoFrameWithoutDisplays() {
+        XCTAssertNil(ScreenLayout.panelFrame(ofSize: CGSize(width: 600, height: 400), centeredOn: .zero, in: []))
+    }
 }

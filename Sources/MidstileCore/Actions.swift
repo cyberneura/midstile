@@ -105,7 +105,7 @@ public enum WindowAction: String, CaseIterable, Sendable {
         }
     }
 
-    /// The key to press while the left + right Command menu is open.
+    /// The key to press while the left + right Command panel is open.
     public var chordMenuKey: String {
         switch self {
         case .leftHalf: return "l"
@@ -156,7 +156,7 @@ public enum ChordMenuShortcut: Equatable, Sendable {
         (1...9).contains(number) ? String(number) : nil
     }
 
-    /// The menu accepts these keys with Command still held or after release.
+    /// The panel accepts these keys with Command still held or after release.
     public init?(key: String, flags: UInt) {
         guard flags & (ModifierBits.cancelling & ~ModifierBits.shift) == 0 else { return nil }
         let key = key.lowercased()

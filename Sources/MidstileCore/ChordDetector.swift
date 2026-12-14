@@ -32,8 +32,8 @@ public enum ModifierBits {
 ///   pressing that key again while still holding the other triggers again.
 /// - Any other modifier (Shift, Control, Option, Fn) held together with a
 ///   Command key cancels: nothing triggers until both Command keys have been
-///   released. This keeps shortcuts like ⇧⌘ typed with both hands from popping
-///   the menu.
+///   released. This keeps shortcuts like ⇧⌘ typed with both hands from opening
+///   the panel.
 public struct ChordDetector: Sendable {
     private var fired = false
     private var cancelled = false

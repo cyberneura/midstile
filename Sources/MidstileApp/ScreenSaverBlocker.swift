@@ -60,16 +60,10 @@ final class ScreenSaverBlocker {
             tv_sec: Int(time),
             tv_nsec: Int((time - time.rounded(.down)) * 1_000_000_000)
         ))
-        // The ⌘+⌘ menu runs inside a main-queue block, which holds back the
-        // main queue until it closes. A run loop block still gets through.
-        let timer = DispatchSource.makeTimerSource(queue: .global())
+        let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(wallDeadline: deadline)
         let handler: @Sendable () -> Void = { [weak self] in
-            let main = CFRunLoopGetMain()
-            CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) {
-                MainActor.assumeIsolated { self?.endSession(at: end) }
-            }
-            CFRunLoopWakeUp(main)
+            MainActor.assumeIsolated { self?.endSession(at: end) }
         }
         timer.setEventHandler(handler: handler)
         timer.resume()

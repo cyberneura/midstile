@@ -3,11 +3,22 @@ import MidstileCore
 
 /// Asks how long to prevent the screen saver: for an amount of time, or until
 /// a date and time.
+///
+/// It is a non-activating panel, which takes the keyboard without Midstile
+/// becoming the active app. A window would need that, and an app without a
+/// Dock icon is only let in front right after a click on something of its
+/// own: chosen with the Return key on the ⌘+⌘ panel, a window opened behind
+/// the app the user was in.
 @MainActor
 final class TimeLimitWindow: NSObject, NSTextFieldDelegate {
     private let onStart: (Date) -> Void
 
-    private let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+    private let window = NSPanel(
+        contentRect: .zero,
+        styleMask: [.titled, .closable, .nonactivatingPanel],
+        backing: .buffered,
+        defer: true
+    )
     private let forButton = NSButton(radioButtonWithTitle: "For", target: nil, action: nil)
     private let untilButton = NSButton(radioButtonWithTitle: "Until", target: nil, action: nil)
     private let amountField = NSTextField(string: "1")
@@ -30,7 +41,6 @@ final class TimeLimitWindow: NSObject, NSTextFieldDelegate {
             validate()
             window.center()
         }
-        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         if forButton.state == .on { window.makeFirstResponder(amountField) }
     }
@@ -93,6 +103,12 @@ final class TimeLimitWindow: NSObject, NSTextFieldDelegate {
 
         window.title = "Prevent Screen Saver"
         window.isReleasedWhenClosed = false
+        // A panel hides while its app is not active, and Midstile is not
+        // when this one opens.
+        window.hidesOnDeactivate = false
+        // Above the windows of the frontmost app.
+        window.level = .floating
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.contentView = container
         window.setContentSize(container.fittingSize)
     }

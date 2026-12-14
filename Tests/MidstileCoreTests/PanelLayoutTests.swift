@@ -1,0 +1,124 @@
+import XCTest
+@testable import MidstileCore
+
+final class PanelLayoutTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let utc = TimeZone(identifier: "UTC")!
+
+    private func items(in rows: [[PanelSection]]) -> [PanelItem] {
+        rows.flatMap { $0 }.flatMap { section -> [PanelItem] in
+            if case .buttons(let items) = section.content { return items }
+            return []
+        }
+    }
+
+    func testEveryActionHasOneButtonExceptTheTwoTheDisplayMapReplaces() {
+        // Arrange
+        let rows = PanelLayout.rows(screenSaver: nil, canMirror: true, now: now)
+
+        // Act
+        let actions = items(in: rows).compactMap { item -> WindowAction? in
+            if case .action(let action) = item { return action }
+            return nil
+        }
+
+        // Assert
+        let expected = Set(WindowAction.allCases).subtracting([.previousDisplay, .nextDisplay])
+        XCTAssertEqual(Set(actions), expected)
+        XCTAssertEqual(actions.count, expected.count, "an action has two buttons")
+    }
+
+    func testRowsHaveALeftAndARightSectionThatFitTheirColumns() {
+        // Arrange
+        let sessions: [ScreenSaverPrevention.Session?] = [nil, .indefinite, .until(now.addingTimeInterval(60))]
+
+        for session in sessions {
+            // Act
+            let rows = PanelLayout.rows(screenSaver: session, canMirror: true, now: now)
+
+            // Assert
+            for row in rows {
+                XCTAssertEqual(row.count, 2)
+                for (section, capacity) in zip(row, [PanelLayout.leftColumnButtons, PanelLayout.rightColumnButtons]) {
+                    guard case .buttons(let items) = section.content else { continue }
+                    XCTAssertFalse(items.isEmpty, section.title)
+                    XCTAssertLessThanOrEqual(items.count, capacity, section.title)
+                }
+            }
+        }
+    }
+
+    func testTheDisplayMapIsThereOnce() {
+        // Arrange
+        let rows = PanelLayout.rows(screenSaver: nil, canMirror: false, now: now)
+
+        // Act
+        let maps = rows.flatMap { $0 }.filter { $0.content == .displayMap }
+
+        // Assert
+        XCTAssertEqual(maps.count, 1)
+    }
+
+    func testMirrorButtonNeedsASecondDisplay() {
+        // Arrange / Act
+        let single = items(in: PanelLayout.rows(screenSaver: nil, canMirror: false, now: now))
+        let several = items(in: PanelLayout.rows(screenSaver: nil, canMirror: true, now: now))
+
+        // Assert
+        XCTAssertFalse(single.contains(.toggleDisplayMirroring))
+        XCTAssertTrue(single.contains(.showDisplayNumbers))
+        XCTAssertTrue(several.contains(.toggleDisplayMirroring))
+    }
+
+    func testScreenSaverButtonsFollowTheSession() {
+        // Arrange
+        let prevent: Set<PanelItem> = [.preventScreenSaver, .preventScreenSaverForLimitedTime]
+        let end = now.addingTimeInterval(90 * 60)
+
+        // Act
+        let off = PanelLayout.rows(screenSaver: nil, canMirror: true, now: now)
+        let on = PanelLayout.rows(screenSaver: .indefinite, canMirror: true, now: now)
+        let limited = PanelLayout.rows(screenSaver: .until(end), canMirror: true, now: now, timeZone: utc)
+
+        // Assert
+        XCTAssertTrue(prevent.isSubset(of: items(in: off)))
+        XCTAssertFalse(items(in: off).contains(.allowScreenSaver))
+        for rows in [on, limited] {
+            XCTAssertTrue(items(in: rows).contains(.allowScreenSaver))
+            XCTAssertTrue(prevent.isDisjoint(with: items(in: rows)))
+        }
+        XCTAssertEqual(on.flatMap { $0 }.compactMap(\.note), [])
+        XCTAssertEqual(
+            limited.flatMap { $0 }.compactMap(\.note),
+            [ScreenSaverPrevention.untilText(end, now: now, timeZone: utc)]
+        )
+    }
+
+    func testLabelsAreDistinctAndKeysMatchTheChordShortcuts() {
+        // Arrange
+        let all = items(in: PanelLayout.rows(screenSaver: nil, canMirror: true, now: now)) + [.allowScreenSaver]
+
+        // Act
+        let labels = all.map(\.label)
+
+        // Assert
+        XCTAssertEqual(Set(labels).count, labels.count)
+        XCTAssertEqual(ChordMenuShortcut(key: PanelItem.showDisplayNumbers.key ?? "", flags: 0), .showDisplayNumbers)
+        XCTAssertEqual(ChordMenuShortcut(key: PanelItem.toggleDisplayMirroring.key ?? "", flags: 0), .toggleDisplayMirroring)
+        for action in WindowAction.allCases {
+            XCTAssertEqual(ChordMenuShortcut(key: PanelItem.action(action).key ?? "", flags: 0), .action(action))
+        }
+        XCTAssertNil(PanelItem.preventScreenSaver.key)
+    }
+
+    func testOnlyWindowActionsNeedAWindow() {
+        // Rescue walks every window, so it works without a target.
+        XCTAssertFalse(PanelItem.action(.rescueOffscreenWindows).needsWindow)
+        XCTAssertFalse(PanelItem.showDisplayNumbers.needsWindow)
+        XCTAssertFalse(PanelItem.toggleDisplayMirroring.needsWindow)
+        XCTAssertFalse(PanelItem.preventScreenSaver.needsWindow)
+        for action in WindowAction.allCases where action != .rescueOffscreenWindows {
+            XCTAssertTrue(PanelItem.action(action).needsWindow, action.rawValue)
+        }
+    }
+}
