@@ -3,7 +3,7 @@
 #
 # SwiftPM produces a bare executable, so the .app around it is assembled here:
 # the universal binary and packaging/Info.plist with the version filled in from
-# the VERSION file.
+# the VERSION file and the build time (SOURCE_DATE_EPOCH if set, else now).
 #
 #   scripts/make-app.sh
 #   MIDSTILE_SIGNING_IDENTITY="Developer ID Application: ..." scripts/make-app.sh
@@ -23,6 +23,11 @@ if [ -z "$VERSION" ]; then
   echo "Error: VERSION is empty." >&2
   exit 1
 fi
+
+BUILT_AT="${SOURCE_DATE_EPOCH:-$(date +%s)}"
+case "$BUILT_AT" in
+  ''|*[!0-9]*|????????????*) echo "Error: the build time is not Unix seconds: $BUILT_AT" >&2; exit 1 ;;
+esac
 
 # Both architectures. The flags must be identical on both invocations:
 # --show-bin-path answers for the flags it is given.
@@ -52,11 +57,12 @@ esac
 
 # Matched together with the surrounding element so the comment in the plist,
 # which names the placeholder, is left alone.
-sed "s|<string>__VERSION__</string>|<string>${VERSION}</string>|g" \
+sed -e "s|<string>__VERSION__</string>|<string>${VERSION}</string>|g" \
+  -e "s|<string>__BUILT_AT__</string>|<string>${BUILT_AT}</string>|g" \
   packaging/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
-if grep -q "<string>__VERSION__</string>" "$APP/Contents/Info.plist"; then
-  echo "Error: the version placeholder is still in the Info.plist." >&2
+if grep -qE "<string>__(VERSION|BUILT_AT)__</string>" "$APP/Contents/Info.plist"; then
+  echo "Error: a placeholder is still in the Info.plist." >&2
   exit 1
 fi
 

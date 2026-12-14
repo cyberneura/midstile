@@ -27,6 +27,7 @@ Or download `Midstile-<version>.dmg` from [Releases](https://github.com/cyberneu
 - **Show Display Numbers** displays each number on its corresponding screen for five seconds or until you click anywhere.
 - **Mirror All Displays to Main** makes every other display a copy of the main one, so a screen sharing (VNC) client sees one display instead of a very wide desktop. Choose it again to go back to the previous arrangement. No display is disabled, and the mirroring is temporary: macOS undoes it when Midstile quits.
 - **Prevent Screen Saver** keeps the screen saver and display sleep away, either until you turn it off or for a limited time: a number of minutes, hours or days, or until a date and time. While it is on, the menu bar icon has a lightning bolt, and the menu shows the end and the time left; choose **Allow Screen Saver** there to turn it off. The Mac does not lock itself for being idle during that time, also on battery power. Closing the lid still puts it to sleep, and quitting Midstile turns the prevention off.
+- **Start at Login** in the menu bar menu opens Midstile when you log in. macOS remembers the app by its location, so turn it on from the copy in Applications. If you turn Midstile off under System Settings ▸ General ▸ Login Items, the menu item takes you back there.
 - **Left + right Command menu**: press both Command keys together (and nothing else) to open a menu at the mouse pointer with every action. The action applies to the window under the pointer (or, when the pointer is on the desktop, the Dock or the menu bar, to the frontmost window); the menu's first line names its app. Tile and Gentle Arrange use that window's display. The focus stays where it was, except for Split View, which has to bring the target app to the front.
 - **Rescue off-screen windows**: every window that reaches even partly past the visible area (off the edge of the displays, under the menu bar, behind the Dock) is moved by the least amount that makes it entirely visible, onto the display holding most of it (the nearest display for a window on none, such as one left behind by an unplugged monitor). It is shrunk only if it is larger than that display. A window spanning two displays is left alone as long as every part of it is visible.
 - **Tile windows**: one shot — the visible standard windows on the current display are tiled into a grid.
@@ -69,7 +70,7 @@ Midstile does not need Screen Recording or Input Monitoring.
 swift build                  # debug build
 swift test                   # MidstileCore unit tests
 swift run midstile-app       # runs as a menu bar agent (LSUIElement)
-scripts/make-app.sh          # dist/Midstile.app, universal, ad-hoc signed
+scripts/make-app.sh          # dist/Midstile.app, universal, ad-hoc signed; About shows its build time
 scripts/make-dmg.sh          # dist/Midstile-<version>.dmg from that app
 ```
 
@@ -88,7 +89,6 @@ A release is the `VERSION` file on `main`: when it holds a version that has not 
 - Configurable shortcuts and settings.
 - Resident (automatic) tiling that keeps re-tiling as windows open and close.
 - Localized menu titles for the Split View mode.
-- Start at login.
 
 ## License
 
