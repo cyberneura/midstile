@@ -144,13 +144,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func rebuildStatusMenu(_ menu: NSMenu) {
         menu.removeAllItems()
-        let about = NSMenuItem(title: "About Midstile", action: #selector(showAbout), keyEquivalent: "")
-        about.target = self
-        menu.addItem(about)
-        let licenses = NSMenuItem(title: "Third-Party Licenses", action: #selector(showLicenses), keyEquivalent: "")
-        licenses.target = self
-        menu.addItem(licenses)
-        menu.addItem(.separator())
         addActionItems(to: menu)
         addDisplayItems(to: menu, displays: Displays.numbered())
         addScreenSaverItem(to: menu)
@@ -177,6 +170,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             login.state = LoginItem.isOn(status) ? .on : .off
             menu.addItem(login)
         }
+
+        menu.addItem(.separator())
+        let about = NSMenuItem(title: "About Midstile", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
+        let licenses = NSMenuItem(title: "Third-Party Licenses", action: #selector(showLicenses), keyEquivalent: "")
+        licenses.target = self
+        menu.addItem(licenses)
 
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit Midstile", action: #selector(quit), keyEquivalent: "q")
