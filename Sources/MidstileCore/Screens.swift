@@ -132,6 +132,26 @@ public enum ScreenLayout {
         return clamp(moved.roundedToPoints, into: target)
     }
 
+    /// Where a panel of this size opens for a pointer at `point`: centred on
+    /// the pointer, so every button is a short way from it, then moved by the
+    /// least amount that puts it inside the visible frame of the display the
+    /// pointer is on. A panel larger than that frame keeps its size and
+    /// starts at the frame's top-left corner. nil only when there are no
+    /// displays.
+    public static func panelFrame(ofSize size: CGSize, centeredOn point: CGPoint, in screens: [Screen]) -> CGRect? {
+        let pointer = CGRect(x: point.x, y: point.y, width: 1, height: 1)
+        guard let index = screenIndex(for: pointer, in: screens) else { return nil }
+        let centered = CGRect(
+            x: point.x - size.width / 2,
+            y: point.y - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+        // clamp shrinks what does not fit; a panel cannot shrink.
+        let origin = clamp(centered.roundedToPoints, into: screens[index].visibleFrame).origin
+        return CGRect(origin: origin, size: size)
+    }
+
     /// The rectangle made to fit inside `area`: shrunk if it is larger, then
     /// moved by the least amount that puts it entirely inside.
     public static func clamp(_ rect: CGRect, into area: CGRect) -> CGRect {

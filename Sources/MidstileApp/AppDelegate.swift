@@ -12,6 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case allowScreenSaver
     }
 
+    /// Captured before the panel opens: the panel covers the window it is
+    /// about, and reading it again later could find another one.
+    private struct ChordSession {
+        let target: WindowTarget
+        let displays: [Displays.Numbered]
+    }
+
     private var statusItem: NSStatusItem?
     private let windowManager = WindowManager()
     private let hotKeys = HotKeyCenter()
@@ -23,7 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     /// The item in the menu that was built last.
     private weak var screenSaverItem: NSMenuItem?
-    private var chordMenu: NSMenu?
+    private let actionPanel = ActionPanel()
+    /// What the ⌘+⌘ panel acts on, from the chord until the panel is done.
+    private var chordSession: ChordSession?
     private var trustTimer: Timer?
     private var accessibilityItem: NSMenuItem?
 
@@ -70,6 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         displayNumbers.hide()
+        // Its display map no longer shows the displays there are.
+        finishChord(choosing: nil)
     }
 
     // MARK: - Target app
@@ -141,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(licenses)
         menu.addItem(.separator())
         addActionItems(to: menu)
-        addDisplayItems(to: menu, displays: Displays.numbered(), chordMenu: false)
+        addDisplayItems(to: menu, displays: Displays.numbered())
         addScreenSaverItem(to: menu)
         menu.addItem(.separator())
 
@@ -173,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quit)
     }
 
-    private func addActionItems(to menu: NSMenu, chordMenu: Bool = false) {
+    private func addActionItems(to menu: NSMenu) {
         var lastGroup: Int?
         for action in WindowAction.allCases {
             if let lastGroup, lastGroup != action.group {
@@ -184,35 +195,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let item = commandItem(
                 title: action.title,
                 command: .window(.action(action)),
-                key: chordMenu ? action.chordMenuKey : hotKey.menuKeyEquivalent
+                key: hotKey.menuKeyEquivalent
             )
-            if !chordMenu { item.keyEquivalentModifierMask = Self.modifierFlags(hotKey.modifiers) }
+            item.keyEquivalentModifierMask = Self.modifierFlags(hotKey.modifiers)
             menu.addItem(item)
         }
     }
 
-    private func addDisplayItems(to menu: NSMenu, displays: [Displays.Numbered], chordMenu: Bool) {
+    private func addDisplayItems(to menu: NSMenu, displays: [Displays.Numbered]) {
         guard !displays.isEmpty else { return }
         menu.addItem(.separator())
         menu.addItem(commandItem(
-            title: "Show Display Numbers",
+            title: PanelItem.showDisplayNumbers.title,
             command: .showDisplayNumbers,
-            key: chordMenu ? ChordMenuShortcut.showDisplayNumbersKey : ""
+            key: ""
         ))
         for display in displays {
             guard let id = display.id else { continue }
             menu.addItem(commandItem(
                 title: "Move to Display \(display.number) — \(display.screen.localizedName)",
                 command: .window(.moveToDisplay(id)),
-                key: chordMenu ? ChordMenuShortcut.key(forDisplayNumber: display.number) ?? "" : ""
+                key: ""
             ))
         }
         let online = DisplayMirror.displays()
         guard online.count > 1 else { return }
         let mirror = commandItem(
-            title: "Mirror All Displays to Main",
+            title: PanelItem.toggleDisplayMirroring.title,
             command: .toggleDisplayMirroring,
-            key: chordMenu ? ChordMenuShortcut.toggleDisplayMirroringKey : ""
+            key: ""
         )
         mirror.state = DisplayMirroring.isMirroring(online) ? .on : .off
         menu.addItem(mirror)
@@ -268,6 +279,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     nonisolated func menuWillOpen(_ menu: NSMenu) {
         MainActor.assumeIsolated {
+            // A click on Midstile's own status item is not one in another
+            // app, which is what the panel watches for.
+            finishChord(choosing: nil)
             // Clicking a status item does not activate an LSUIElement app, so
             // the frontmost app is still the one the user was working in.
             menuTarget = .focusedWindow(pid: frontmostTargetPID())
@@ -294,9 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .preventScreenSaver:
             screenSaverBlocker.start(.indefinite)
         case .preventScreenSaverForLimitedTime:
-            // The ⌘+⌘ menu gives the focus back to the previous app after its
-            // action has run; the window has to take it after that.
-            DispatchQueue.main.async { self.timeLimitWindow.show() }
+            timeLimitWindow.show()
         case .allowScreenSaver:
             screenSaverBlocker.stop()
         }
@@ -339,10 +351,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func installChordKeyboard() -> Bool {
         guard chordKeyboard.install(
-            onChord: { [weak self] in self?.showChordMenu() },
+            onChord: { [weak self] in self?.showChordPanel() },
             onSelection: { [weak self] in
                 guard let self, self.chordKeyboard.hasSelection else { return }
-                self.chordMenu?.cancelTrackingWithoutAnimation()
+                self.finishChord(choosing: nil)
             }
         ) else {
             logger.error("left+right Command keyboard monitor could not be installed")
@@ -352,14 +364,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    /// The menu the ⌘+⌘ chord opens at the mouse pointer: every window
+    /// The panel the ⌘+⌘ chord opens around the mouse pointer: every window
     /// action, applied to the window under the pointer, or to the frontmost
     /// window when the pointer is not over one (desktop, Dock, menu bar).
-    private func showChordMenu() {
+    private func showChordPanel() {
         let frontmost = frontmostTargetPID()
         let displays = Displays.numbered()
-        // Read once: the window is chosen at this point and the menu opens
-        // here, even if the pointer moves while Accessibility is queried.
+        // Read once: the window is chosen at this point and the panel opens
+        // around it, even if the pointer moves while Accessibility is queried.
         let pointer = PointerWindow.location()
         let target: WindowTarget
         switch pointer.map(PointerWindow.find(at:)) ?? .unresolved(pid: nil) {
@@ -367,66 +379,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .nothing: target = .focusedWindow(pid: frontmost)
         case .unresolved(let pid): target = .unresolved(pid: pid)
         }
-        let menu = NSMenu(title: "Midstile")
-        menu.autoenablesItems = false
-        // Names the app, since the target is no longer necessarily the
-        // frontmost one.
-        var title = "Midstile"
-        if let name = target.pid.flatMap({ NSRunningApplication(processIdentifier: $0)?.localizedName }) {
-            title += " — \(name)"
+        let session = ChordSession(target: target, displays: displays)
+        chordSession = session
+        // A key pressed while the window was looked up chooses right away,
+        // without the panel. Asked again after the content is made, which
+        // reads the window's frame and can take as long.
+        guard !chordKeyboard.hasSelection else {
+            finishChord(choosing: nil)
+            return
         }
-        if case .unresolved = target {
-            title += " (window not found)"
+        let content = panelContent(for: session)
+        guard !chordKeyboard.hasSelection else {
+            finishChord(choosing: nil)
+            return
         }
-        let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        addActionItems(to: menu, chordMenu: true)
-        addDisplayItems(to: menu, displays: displays, chordMenu: true)
-        addScreenSaverItem(to: menu)
+        // The panel does not activate Midstile, so the app that was frontmost
+        // keeps the focus: acting on a window under the pointer does not move
+        // it away from where the user was typing.
+        actionPanel.show(
+            content,
+            centeredOn: pointer,
+            onChoose: { [weak self] choice in self?.finishChord(choosing: choice) },
+            onDismiss: { [weak self] in self?.finishChord(choosing: nil) }
+        )
+    }
 
-        // Activating Midstile lets the menu take the keyboard (arrow keys and
-        // Return). The target was captured above; afterwards the app that was
-        // frontmost gets the focus back, so acting on a window under the
-        // pointer does not move the focus away from where the user was typing.
-        let selected = !chordKeyboard.hasSelection && presentChordMenu(menu, at: pointer, target: target, frontmost: frontmost)
+    /// What the panel shows, as it is now: the panel is not kept up to date
+    /// while it is open.
+    private func panelContent(for session: ChordSession) -> ActionPanel.Content {
+        // Names the app, since the target is not necessarily the frontmost one.
+        let app = session.target.pid.flatMap { NSRunningApplication(processIdentifier: $0) }
+        let online = DisplayMirror.displays()
+        var windowFound = true
+        if case .unresolved = session.target { windowFound = false }
+        return ActionPanel.Content(
+            appName: app?.localizedName,
+            appIcon: app?.icon,
+            windowFound: windowFound,
+            rows: PanelLayout.rows(screenSaver: screenSaverBlocker.session, canMirror: online.count > 1, now: Date()),
+            isMirroring: DisplayMirroring.isMirroring(online),
+            displays: session.displays.compactMap { display in
+                display.id.map {
+                    ActionPanel.Display(number: display.number, name: display.screen.localizedName, id: $0, frame: display.frame)
+                }
+            },
+            windowFrame: session.target.window?.frame
+        )
+    }
+
+    /// Ends what a chord began, with the pressed button if there is one. It
+    /// has to run once for every chord, panel or not: the keyboard monitor
+    /// opens nothing new until `finishMenu` is called.
+    private func finishChord(choosing choice: ActionPanel.Choice?) {
+        // Closing the panel makes it resign key, which comes back here.
+        guard let session = chordSession else { return }
+        chordSession = nil
+        actionPanel.close()
         let pendingShortcut = chordKeyboard.finishMenu()
-        guard !selected, let chordShortcut = pendingShortcut else { return }
-        switch chordShortcut {
+        if let choice {
+            run(command(for: choice), target: session.target)
+            return
+        }
+        guard let pendingShortcut else { return }
+        switch pendingShortcut {
         case .action(let action):
-            run(.window(.action(action)), target: target)
+            run(.window(.action(action)), target: session.target)
         case .displayNumber(let number):
-            guard let id = displays.first(where: { $0.number == number })?.id else {
+            guard let id = session.displays.first(where: { $0.number == number })?.id else {
                 NSSound.beep()
                 return
             }
-            run(.window(.moveToDisplay(id)), target: target)
+            run(.window(.moveToDisplay(id)), target: session.target)
         case .showDisplayNumbers:
-            run(.showDisplayNumbers, target: target)
+            run(.showDisplayNumbers, target: session.target)
         case .toggleDisplayMirroring:
-            run(.toggleDisplayMirroring, target: target)
+            run(.toggleDisplayMirroring, target: session.target)
         }
     }
 
-    private func presentChordMenu(_ menu: NSMenu, at pointer: CGPoint?, target: WindowTarget, frontmost: pid_t?) -> Bool {
-        menuTarget = target
-        NSApp.activate()
-        defer {
-            menuTarget = nil
-            chordMenu = nil
-            if let frontmost {
-                NSRunningApplication(processIdentifier: frontmost)?.activate(options: [])
-            }
+    private func command(for choice: ActionPanel.Choice) -> MenuCommand {
+        switch choice {
+        case .display(let id): return .window(.moveToDisplay(id))
+        case .item(.action(let action)): return .window(.action(action))
+        case .item(.showDisplayNumbers): return .showDisplayNumbers
+        case .item(.toggleDisplayMirroring): return .toggleDisplayMirroring
+        case .item(.preventScreenSaver): return .preventScreenSaver
+        case .item(.preventScreenSaverForLimitedTime): return .preventScreenSaverForLimitedTime
+        case .item(.allowScreenSaver): return .allowScreenSaver
         }
-        var menuLocation = NSEvent.mouseLocation
-        if let pointer, let primary = NSScreen.screens.first {
-            menuLocation = CoordinateConverter.cocoaRect(
-                fromAX: CGRect(origin: pointer, size: .zero),
-                primaryScreenHeight: primary.frame.maxY
-            ).origin
-        }
-        guard !chordKeyboard.hasSelection else { return false }
-        chordMenu = menu
-        return menu.popUp(positioning: nil, at: menuLocation, in: nil)
     }
 }

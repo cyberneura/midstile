@@ -7,6 +7,8 @@ enum Displays {
         let number: Int
         let screen: NSScreen
         let id: CGDirectDisplayID?
+        /// In AX coordinates.
+        let frame: CGRect
     }
 
     /// Every display in AX coordinates, in NSScreen.screens order: index 0 is
@@ -29,9 +31,10 @@ enum Displays {
 
     static func numbered() -> [Numbered] {
         let screens = NSScreen.screens
-        return ScreenLayout.ordered(layout(of: screens)).enumerated().map { offset, index in
+        let layout = layout(of: screens)
+        return ScreenLayout.ordered(layout).enumerated().map { offset, index in
             let screen = screens[index]
-            return Numbered(number: offset + 1, screen: screen, id: id(of: screen))
+            return Numbered(number: offset + 1, screen: screen, id: id(of: screen), frame: layout[index].frame)
         }
     }
 

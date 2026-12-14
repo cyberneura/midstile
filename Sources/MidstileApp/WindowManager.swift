@@ -271,7 +271,7 @@ final class WindowManager {
     /// window. Only the frontmost-app target falls back to the display under
     /// the mouse when it has no window: for a window picked under the pointer
     /// (or one that could not be identified) the pointer may have moved to
-    /// another display since the menu opened.
+    /// another display since the panel opened.
     private func arrangeCurrentDisplay(target: WindowTarget, tile: Bool) {
         let screens = Displays.current()
         let frame = target.window?.frame
