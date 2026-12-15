@@ -95,9 +95,9 @@ final class WindowManager {
         case .action(.rescueOffscreenWindows):
             rescueOffscreenWindows()
         case .action(.tileWindows):
-            arrangeCurrentDisplay(target: target, tile: true)
+            await arrangeCurrentDisplay(target: target, tile: true)
         case .action(.gentleArrange):
-            arrangeCurrentDisplay(target: target, tile: false)
+            await arrangeCurrentDisplay(target: target, tile: false)
         }
     }
 
@@ -272,7 +272,7 @@ final class WindowManager {
     /// the mouse when it has no window: for a window picked under the pointer
     /// (or one that could not be identified) the pointer may have moved to
     /// another display since the panel opened.
-    private func arrangeCurrentDisplay(target: WindowTarget, tile: Bool) {
+    private func arrangeCurrentDisplay(target: WindowTarget, tile: Bool) async {
         let screens = Displays.current()
         let frame = target.window?.frame
         let index: Int?
@@ -296,11 +296,26 @@ final class WindowManager {
             return
         }
         let frames = windows.map(\.frame)
-        let targets = tile
-            ? GridTiling.tile(frames, in: visibleFrame)
-            : GentleArrange.arrange(frames, in: visibleFrame)
-        for (entry, target) in zip(windows, targets) where entry.frame != target {
-            entry.window.setFrame(target)
+        if tile {
+            for (entry, target) in zip(windows, GridTiling.tile(frames, in: visibleFrame)) where entry.frame != target {
+                entry.window.setFrame(target)
+            }
+        } else {
+            let targets = GentleArrange.arrange(frames, in: visibleFrame)
+            var refused = 0
+            for (entry, target) in zip(windows, targets) where entry.frame != target {
+                if !entry.window.setPosition(target.origin) { refused += 1 }
+            }
+            if refused > 0 {
+                logger.info("\(refused, privacy: .public) windows could not be moved")
+            }
+            // Stacked by where the windows are now: an app may have refused
+            // the move or put its window somewhere else.
+            let reached = zip(windows, targets).map { $0.window.frame ?? $1 }
+            let order = GentleArrange.stackingOrder(of: reached)
+            if await !WindowStacker.stack(windows.map(\.window), backToFront: order) {
+                logger.info("the windows could not be stacked with the lower ones in front")
+            }
         }
         logger.info("\(tile ? "tiled" : "arranged", privacy: .public) \(windows.count, privacy: .public) windows")
     }
