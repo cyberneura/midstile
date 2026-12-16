@@ -146,6 +146,14 @@ struct AXWindow {
         return moved || resized
     }
 
+    /// Moves the window and leaves its size alone.
+    @discardableResult
+    func setPosition(_ origin: CGPoint) -> Bool {
+        var position = origin
+        guard let value = AXValueCreate(.cgPoint, &position) else { return false }
+        return AX.set(element, kAXPositionAttribute as String, value)
+    }
+
     var isMinimized: Bool {
         AX.bool(element, kAXMinimizedAttribute as String) ?? false
     }
@@ -182,6 +190,14 @@ struct AXWindow {
         AX.set(element, kAXMainAttribute as String, yes)
         AX.perform(element, kAXRaiseAction as String)
         return isMain
+    }
+
+    /// Raises the window without making it main and without activating its
+    /// app. Where it ends up depends on which app is active: see
+    /// `WindowStacker`.
+    @discardableResult
+    func bringForward() -> Bool {
+        AX.perform(element, kAXRaiseAction as String)
     }
 
     /// The window the user is working in: the focused window of the app, or

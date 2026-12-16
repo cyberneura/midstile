@@ -113,13 +113,7 @@ public enum WindowHitTest {
     ) -> Int? {
         let candidates = frames.indices.filter { index in
             guard let frame = frames[index] else { return false }
-            let deviation = max(
-                abs(frame.minX - bounds.minX),
-                abs(frame.minY - bounds.minY),
-                abs(frame.maxX - bounds.maxX),
-                abs(frame.maxY - bounds.maxY)
-            )
-            return deviation <= tolerance
+            return frame.edgeDeviation(from: bounds) <= tolerance
         }
         return candidates.count == 1 ? candidates[0] : nil
     }

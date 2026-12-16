@@ -16,6 +16,12 @@ extension CGRect {
 
     var center: CGPoint { CGPoint(x: midX, y: midY) }
 
+    /// How far apart the two rectangles are at the edge where they differ
+    /// most: 0 for the same rectangle.
+    func edgeDeviation(from other: CGRect) -> CGFloat {
+        Swift.max(abs(minX - other.minX), abs(minY - other.minY), abs(maxX - other.maxX), abs(maxY - other.maxY))
+    }
+
     /// The largest rectangle with whole-point edges inside this one.
     var shrunkToWholePoints: CGRect {
         let left = minX.rounded(.up)
