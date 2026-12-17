@@ -33,10 +33,10 @@ enum WindowStacker {
 
     /// Brings the windows in front of all others and keeps the order they
     /// have among themselves. The focus moves to the frontmost of them only
-    /// when a window of the active app still covers one: a raise alone does
-    /// not put a window in front of that app's windows. A window that is not
-    /// in the window list is left alone: activating its app could switch to
-    /// another Space.
+    /// when a window of the active app still covers one it should be behind: a
+    /// raise alone does not put a window in front of that app's windows. A
+    /// window that is not in the window list is left alone: activating its app
+    /// could switch to another Space.
     static func bringToFront(_ windows: [AXWindow]) async {
         var order: [Int] = []
         // Read a second time when a window is missing, as in isStacked.
@@ -53,7 +53,7 @@ enum WindowStacker {
         let covering = entriesCovering(ordered)
         if let active = NSWorkspace.shared.frontmostApplication?.processIdentifier,
            active != ProcessInfo.processInfo.processIdentifier,
-           covering.contains(where: { $0.pid == active }) {
+           await isCovered(ordered, by: active, covering) {
             let covers = AXWindow.windows(pid: active).filter { window in
                 guard let frame = window.frame, !window.isFullScreen else { return false }
                 let own = WindowStacking.Window(pid: active, frame: frame)
@@ -65,6 +65,12 @@ enum WindowStacker {
         if left > 0 {
             logger.info("\(left, privacy: .public) windows still cover the ones brought to the front")
         }
+    }
+
+    private static func isCovered(_ ordered: [AXWindow], by active: pid_t, _ covering: [WindowListEntry]) async -> Bool {
+        if covering.contains(where: { $0.pid == active }) { return true }
+        guard ordered.contains(where: { $0.pid == active }) else { return false }
+        return await isStacked(ordered, Array(ordered.indices)) == false
     }
 
     private static func entriesCovering(_ windows: [AXWindow]) -> [WindowListEntry] {
