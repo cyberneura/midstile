@@ -65,4 +65,23 @@ public enum WindowStacking {
         }
         return true
     }
+
+    /// The entries lying over one of the windows, without the windows
+    /// themselves. A window that is not in the list is not looked at.
+    public static func entries(
+        covering windows: [Window],
+        in entries: [WindowListEntry],
+        tolerance: CGFloat = WindowHitTest.defaultTolerance
+    ) -> [WindowListEntry] {
+        let ordinary = entries.filter { $0.layer == 0 && $0.alpha > 0 }
+        func isOneOfThem(_ entry: WindowListEntry) -> Bool {
+            windows.contains { $0.pid == entry.pid && $0.frame.edgeDeviation(from: entry.bounds) <= tolerance }
+        }
+        return ordinary.indices.filter { front in
+            !isOneOfThem(ordinary[front]) && ordinary[(front + 1)...].contains { behind in
+                isOneOfThem(behind)
+                    && ordinary[front].bounds.overlapArea(with: behind.bounds) > GentleArrange.overlapTolerance
+            }
+        }.map { ordinary[$0] }
+    }
 }
