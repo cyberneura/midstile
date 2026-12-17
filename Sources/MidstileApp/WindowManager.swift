@@ -93,7 +93,7 @@ final class WindowManager {
         case .moveToDisplay(let id):
             await moveToDisplay(.id(id), target: target)
         case .action(.rescueOffscreenWindows):
-            rescueOffscreenWindows()
+            await rescueOffscreenWindows()
         case .action(.tileWindows):
             await arrangeCurrentDisplay(target: target, tile: true)
         case .action(.gentleArrange):
@@ -246,25 +246,113 @@ final class WindowManager {
 
     // MARK: - Many windows
 
-    private func rescueOffscreenWindows() {
-        let visibleFrames = Displays.current().map(\.visibleFrame)
-        var rescued = 0
-        for (window, frame) in AXWindow.allStandardWindows() where !window.isFullScreen {
-            guard OffscreenRescue.isOffscreen(frame, visibleFrames: visibleFrames),
-                  let target = OffscreenRescue.rescuedFrame(for: frame, visibleFrames: visibleFrames)
-            else { continue }
-            window.setFrame(target)
-            // setFrame reports success when either the size or the position
-            // took, so read back where the window actually is.
-            if let moved = window.frame, moved.width > 0, moved.height > 0,
-               !OffscreenRescue.isOffscreen(moved, visibleFrames: visibleFrames) {
-                rescued += 1
+    /// How long a move takes to show in the window server's list, as a rule.
+    private let settle: UInt64 = 100_000_000
+    private let readBacks = 3
+
+    private func rescueOffscreenWindows() async {
+        let all = AXWindow.allStandardWindows()
+        let windows = all.map(\.window)
+        // A full-screen window is never rescued, but it has to be among the
+        // windows the list is compared with.
+        var rescues = rescues(of: windows, frames: all.map(\.frame), in: WindowList.onScreen() ?? [])
+            .filter { !windows[$0.index].isFullScreen }
+        if rescues.contains(where: \.isDisplaced) {
+            // A window that is just moving is also in two places for a moment.
+            try? await Task.sleep(nanoseconds: settle)
+            let found = Set(rescues.map(\.index))
+            let frames = currentFrames(of: windows, for: rescues)
+            rescues = self.rescues(
+                of: windows,
+                frames: zip(frames, all).map { $0 ?? $1.frame },
+                in: WindowList.onScreen() ?? []
+            ).filter { found.contains($0.index) }
+        }
+        guard !rescues.isEmpty else {
+            logger.info("no off-screen windows")
+            NSSound.beep()
+            return
+        }
+        for rescue in rescues {
+            if rescue.isDisplaced {
+                windows[rescue.index].setPosition(rescue.target.offsetBy(dx: 1, dy: 0).origin)
             } else {
-                logger.info("could not move a window at \(String(describing: frame), privacy: .public) fully on screen")
+                windows[rescue.index].setFrame(rescue.target)
             }
         }
-        logger.info("rescued \(rescued, privacy: .public) off-screen windows")
-        if rescued == 0 { NSSound.beep() }
+        let displaced = rescues.filter(\.isDisplaced)
+        if !displaced.isEmpty { try? await Task.sleep(nanoseconds: settle) }
+        for rescue in displaced {
+            windows[rescue.index].setFrame(rescue.target)
+        }
+
+        // setFrame reports success when either the size or the position took,
+        // so look where the windows actually are.
+        var rescued: [AXWindow] = []
+        for _ in 0..<readBacks {
+            try? await Task.sleep(nanoseconds: settle)
+            rescued = confirmed(rescues, of: windows, knownFrames: all.map(\.frame))
+            if rescued.count == rescues.count { break }
+        }
+        logger.info("rescued \(rescued.count, privacy: .public) of \(rescues.count, privacy: .public) off-screen windows (\(displaced.count, privacy: .public) displaced)")
+        guard !rescued.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        await WindowStacker.bringToFront(rescued)
+    }
+
+    /// The rescued windows that can be seen to need no rescue any more. One
+    /// whose frame cannot be read is not among them, nor is a displaced one
+    /// that the list does not have where its app says.
+    private func confirmed(
+        _ rescues: [OffscreenRescue.Rescue],
+        of windows: [AXWindow],
+        knownFrames: [CGRect]
+    ) -> [AXWindow] {
+        let frames = currentFrames(of: windows, for: rescues)
+        let entries = WindowList.onScreen() ?? []
+        let stillOut = Set(self.rescues(
+            of: windows,
+            frames: zip(frames, knownFrames).map { $0 ?? $1 },
+            in: entries
+        ).map(\.index))
+        return rescues.filter { rescue in
+            guard let frame = frames[rescue.index], frame.width > 0, frame.height > 0 else { return false }
+            let window = WindowStacking.Window(pid: windows[rescue.index].pid, frame: frame)
+            if rescue.isDisplaced && WindowStacking.backToFront(of: [window], in: entries).isEmpty { return false }
+            return !stillOut.contains(rescue.index)
+        }.map { windows[$0.index] }
+    }
+
+    /// The frames as they are now, nil where one cannot be read. Only the apps
+    /// with a window to rescue are asked; the list is compared app by app, so
+    /// the others do not matter. An app that lets one read time out is not
+    /// asked again: with many windows the timeouts would add up.
+    private func currentFrames(of windows: [AXWindow], for rescues: [OffscreenRescue.Rescue]) -> [CGRect?] {
+        var pids = Set(rescues.map { windows[$0.index].pid })
+        return windows.map { window in
+            guard pids.contains(window.pid) else { return nil }
+            let start = Date()
+            let frame = window.frame
+            if frame == nil, Date().timeIntervalSince(start) >= TimeInterval(AX.messagingTimeout) * 0.9 {
+                pids.remove(window.pid)
+            }
+            return frame
+        }
+    }
+
+    private func rescues(
+        of windows: [AXWindow],
+        frames: [CGRect],
+        in entries: [WindowListEntry]
+    ) -> [OffscreenRescue.Rescue] {
+        OffscreenRescue.rescues(
+            of: zip(windows, frames).map { WindowStacking.Window(pid: $0.pid, frame: $1) },
+            in: entries,
+            visibleFrames: Displays.current().map(\.visibleFrame),
+            separateSpaces: NSScreen.screensHaveSeparateSpaces
+        )
     }
 
     /// Tiles (or gently arranges) the windows on the display of the target

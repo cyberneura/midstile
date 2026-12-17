@@ -167,4 +167,182 @@ final class OffscreenRescueTests: XCTestCase {
     func testNoDisplaysGivesNil() {
         XCTAssertNil(OffscreenRescue.rescuedFrame(for: CGRect(x: 0, y: 0, width: 100, height: 100), visibleFrames: []))
     }
+
+    // MARK: - Separate Spaces
+
+    func testWindowSpanningTwoDisplaysIsOffscreenWithSeparateSpaces() {
+        let window = CGRect(x: -400, y: 100, width: 800, height: 600)
+        XCTAssertTrue(OffscreenRescue.isOffscreen(window, visibleFrames: visibleFrames, separateSpaces: true))
+    }
+
+    func testWindowOnOneDisplayIsNotOffscreenWithSeparateSpaces() {
+        for frame in visibleFrames {
+            XCTAssertFalse(OffscreenRescue.isOffscreen(frame, visibleFrames: visibleFrames, separateSpaces: true))
+        }
+    }
+
+    // MARK: - rescues
+
+    // Two displays next to each other, above the primary.
+    private let sideBySide = [
+        CGRect(x: 705, y: -1050, width: 1920, height: 1050),
+        CGRect(x: 2625, y: -1050, width: 1920, height: 1050)
+    ]
+
+    private func window(_ pid: Int32, _ x: CGFloat, _ y: CGFloat, size: CGFloat = 700) -> WindowStacking.Window {
+        WindowStacking.Window(pid: pid, frame: CGRect(x: x, y: y, width: size, height: size))
+    }
+
+    private func entry(
+        _ pid: Int32, _ x: CGFloat, _ y: CGFloat, size: CGFloat = 700, layer: Int = 0, alpha: Double = 1
+    ) -> WindowListEntry {
+        WindowListEntry(pid: pid, layer: layer, bounds: CGRect(x: x, y: y, width: size, height: size), alpha: alpha)
+    }
+
+    private func rescues(
+        _ windows: [WindowStacking.Window],
+        _ entries: [WindowListEntry],
+        separateSpaces: Bool = true
+    ) -> [OffscreenRescue.Rescue] {
+        OffscreenRescue.rescues(of: windows, in: entries, visibleFrames: sideBySide, separateSpaces: separateSpaces)
+    }
+
+    func testWindowDrawnNowhereIsRescuedToTheDisplayItsAppHasItOn() {
+        // Arrange: as measured. The app has the window mostly on the right
+        // display, the window server has it on the left one.
+        let windows = [window(10, 2600, -969)]
+        let entries = [entry(10, 1662, -949)]
+
+        // Act
+        let result = rescues(windows, entries)
+
+        // Assert
+        let target = CGRect(x: 2625, y: -969, width: 700, height: 700)
+        XCTAssertEqual(result, [.init(index: 0, target: target, isDisplaced: true)])
+    }
+
+    func testDisplacedWindowWithAFineReportedFrameIsRescuedToThatFrame() {
+        // Arrange
+        let windows = [window(10, 3000, -900)]
+        let entries = [entry(10, 1000, -900)]
+
+        // Act
+        let result = rescues(windows, entries)
+
+        // Assert
+        XCTAssertEqual(result, [.init(index: 0, target: windows[0].frame, isDisplaced: true)])
+    }
+
+    func testDisplacedWindowOutsideEveryDisplayIsRescuedWithoutSeparateSpacesToo() {
+        // Arrange
+        let windows = [window(10, 3000, -900)]
+        let entries = [entry(10, 9000, -900)]
+
+        // Act
+        let result = rescues(windows, entries, separateSpaces: false)
+
+        // Assert
+        XCTAssertEqual(result, [.init(index: 0, target: windows[0].frame, isDisplaced: true)])
+    }
+
+    func testDisplacedWindowThatIsInSightIsLeftAlone() {
+        // On the same display, or on another one when windows are drawn
+        // across displays.
+        XCTAssertEqual(rescues([window(10, 3000, -900)], [entry(10, 3100, -900)]), [])
+        XCTAssertEqual(rescues([window(10, 3000, -900)], [entry(10, 1000, -900)], separateSpaces: false), [])
+    }
+
+    func testWindowMissingFromTheListIsJudgedByItsReportedFrameAlone() {
+        // Arrange: nothing in the list, a window of another app, and a window
+        // of the same app but another size.
+        let fine = window(10, 3000, -900)
+        let sticksOut = window(10, 4000, -900)
+
+        for entries in [[], [entry(20, 1000, -900)], [entry(10, 1000, -900, size: 300)]] {
+            // Act
+            let result = rescues([fine, sticksOut], entries)
+
+            // Assert
+            let target = CGRect(x: 3845, y: -900, width: 700, height: 700)
+            XCTAssertEqual(result, [.init(index: 1, target: target, isDisplaced: false)])
+        }
+    }
+
+    func testWindowWhereItsAppSaysDoesNotLendItsEntryToAnother() {
+        // Arrange: two windows of one app and size; only the first is in the
+        // list, and it is where the app says.
+        let windows = [window(10, 1000, -900), window(10, 3000, -900)]
+        let entries = [entry(10, 1000, -900)]
+
+        // Act
+        let result = rescues(windows, entries)
+
+        // Assert
+        XCTAssertEqual(result, [])
+    }
+
+    func testOnlyTheDisplacedOneOfTwoWindowsIsRescued() {
+        // Arrange: the displaced window's entry comes first in the list.
+        let windows = [window(10, 1000, -900), window(10, 3000, -900)]
+        let entries = [entry(10, 1500, -800), entry(10, 1000, -900)]
+
+        // Act
+        let result = rescues(windows, entries)
+
+        // Assert
+        XCTAssertEqual(result, [.init(index: 1, target: windows[1].frame, isDisplaced: true)])
+    }
+
+    func testInvisibleAndFloatingEntriesSayNothingAboutAWindow() {
+        let windows = [window(10, 3000, -900)]
+        XCTAssertEqual(rescues(windows, [entry(10, 1000, -900, alpha: 0)]), [])
+        XCTAssertEqual(rescues(windows, [entry(10, 1000, -900, layer: 25)]), [])
+    }
+
+    func testMissingWindowIsFoundInAnyOrderOfTheListAndOfTheWindows() {
+        // Arrange: A is in sight 40 pt from where its app says, B is outside
+        // every display. The list does not tell which entry is whose.
+        let a = window(10, 1000, -900)
+        let b = window(10, 3000, -900)
+        let inSight = entry(10, 1040, -900)
+        let outside = entry(10, 9000, -900)
+
+        for windows in [[a, b], [b, a]] {
+            for entries in [[inSight, outside], [outside, inSight]] {
+                // Act
+                let result = rescues(windows, entries, separateSpaces: false)
+
+                // Assert
+                XCTAssertTrue(result.contains { $0.target == b.frame && $0.isDisplaced })
+            }
+        }
+    }
+
+    func testMissingWindowReportedOnTheSpotOfAnotherIsFoundInAnyOrder() {
+        // Arrange: both reported at one spot, only one is there. Nothing tells
+        // which, so both have to be moved.
+        let windows = [window(10, 3000, -900), window(10, 3000, -900)]
+        let there = entry(10, 3000, -900)
+        let missing = entry(10, 1000, -900)
+
+        for entries in [[there, missing], [missing, there]] {
+            // Act
+            let result = rescues(windows, entries)
+
+            // Assert
+            XCTAssertEqual(result.map(\.index), [0, 1])
+            XCTAssertTrue(result.allSatisfy { $0.isDisplaced && $0.target == windows[0].frame })
+        }
+    }
+
+    func testDisplacedWindowGoesBackToAReportedFrameWithinTheTolerance() {
+        // Arrange: reported half a point past the left edge, which is fine.
+        let windows = [window(10, 2624.5, -900)]
+
+        // Act
+        let result = rescues(windows, [entry(10, 1000, -900)])
+
+        // Assert
+        XCTAssertEqual(result, [.init(index: 0, target: windows[0].frame, isDisplaced: true)])
+    }
 }

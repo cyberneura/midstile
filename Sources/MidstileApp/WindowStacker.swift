@@ -31,6 +31,56 @@ enum WindowStacker {
         return await isStacked(windows, wanted) ?? false
     }
 
+    /// Brings the windows in front of all others and keeps the order they
+    /// have among themselves. The focus moves to the frontmost of them only
+    /// when a window of the active app still covers one it should be behind: a
+    /// raise alone does not put a window in front of that app's windows. A
+    /// window that is not in the window list is left alone: activating its app
+    /// could switch to another Space.
+    static func bringToFront(_ windows: [AXWindow]) async {
+        var order: [Int] = []
+        // Read a second time when a window is missing, as in isStacked.
+        for _ in 0..<2 {
+            order = WindowStacking.backToFront(of: stackingWindows(windows), in: WindowList.onScreen() ?? [])
+            if order.count == windows.count { break }
+            try? await Task.sleep(nanoseconds: settle)
+        }
+        let ordered = order.map { windows[$0] }
+        for window in ordered {
+            window.bringForward()
+            try? await Task.sleep(nanoseconds: settle)
+        }
+        let covering = entriesCovering(ordered)
+        if let active = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+           active != ProcessInfo.processInfo.processIdentifier,
+           await isCovered(ordered, by: active, covering) {
+            let covers = AXWindow.windows(pid: active).filter { window in
+                guard let frame = window.frame, !window.isFullScreen else { return false }
+                let own = WindowStacking.Window(pid: active, frame: frame)
+                return !WindowStacking.backToFront(of: [own], in: covering).isEmpty
+            }
+            await stack(covers + ordered, backToFront: Array(0..<(covers.count + ordered.count)))
+        }
+        let left = entriesCovering(ordered).count
+        if left > 0 {
+            logger.info("\(left, privacy: .public) windows still cover the ones brought to the front")
+        }
+    }
+
+    private static func isCovered(_ ordered: [AXWindow], by active: pid_t, _ covering: [WindowListEntry]) async -> Bool {
+        if covering.contains(where: { $0.pid == active }) { return true }
+        guard ordered.contains(where: { $0.pid == active }) else { return false }
+        return await isStacked(ordered, Array(ordered.indices)) == false
+    }
+
+    private static func entriesCovering(_ windows: [AXWindow]) -> [WindowListEntry] {
+        WindowStacking.entries(covering: stackingWindows(windows), in: WindowList.onScreen() ?? [])
+    }
+
+    private static func stackingWindows(_ windows: [AXWindow]) -> [WindowStacking.Window] {
+        windows.map { WindowStacking.Window(pid: $0.pid, frame: $0.frame ?? .null) }
+    }
+
     /// nil when the window list cannot be read. A window that is not found
     /// in the list is not compared, but it is raised like the others.
     private static func isStacked(_ windows: [AXWindow], _ wanted: [Int]) async -> Bool? {

@@ -168,4 +168,41 @@ final class WindowStackingTests: XCTestCase {
         // Assert
         XCTAssertFalse(respected)
     }
+
+    // MARK: - What covers a window
+
+    func testOnlyEntriesInFrontThatOverlapCoverAWindow() {
+        // Arrange: the window of app 20 is asked about.
+        let target = window(20, rect(100, 100, 400, 300))
+        let over = entry(10, rect(0, 0, 400, 300))
+        let beside = entry(10, rect(900, 0, 400, 300))
+        let invisible = entry(10, rect(0, 0, 400, 300), alpha: 0)
+        let floating = entry(10, rect(0, 0, 400, 300), layer: 25)
+        let behind = entry(30, rect(200, 200, 400, 300))
+
+        // Act
+        let covering = WindowStacking.entries(
+            covering: [target],
+            in: [over, beside, invisible, floating, entry(20, target.frame), behind]
+        )
+
+        // Assert
+        XCTAssertEqual(covering, [over])
+    }
+
+    func testWindowsAskedAboutDoNotCountAsCoveringEachOther() {
+        // Arrange: the frontmost one lies over both others.
+        let windows = cascade
+        let entries = [entry(30, windows[2].frame), entry(10, windows[0].frame), entry(20, windows[1].frame)]
+
+        // Act
+        let covering = WindowStacking.entries(covering: [windows[1], windows[2]], in: entries)
+
+        // Assert
+        XCTAssertEqual(covering, [entries[1]])
+    }
+
+    func testWindowMissingFromTheListIsCoveredByNothing() {
+        XCTAssertEqual(WindowStacking.entries(covering: [cascade[0]], in: [entry(20, cascade[1].frame)]), [])
+    }
 }
