@@ -4,6 +4,26 @@ Midstile is a window organizer for macOS 14+, living in the menu bar. It is name
 
 > **Status: early.** It is compiled and unit tested, but its behaviour against real windows has seen little testing. Expect rough edges.
 
+Website: https://www.cyberneura.com/app/midstile
+
+![A new window is sent to the right half and then to the left half with Control + Option + arrow keys](docs/images/demo.gif)
+
+## What it can do
+
+**[See every feature with screenshots →](docs/features.md)**
+
+- **One shortcut per move.** Left half, right half, maximize and full screen with Control + Option, also from the
+  menu bar menu.
+- **A panel on both Command keys.** Press the left and right Command keys together; a panel opens at the pointer and
+  acts on the window under it.
+- **Split View halves.** Ask macOS itself to tile the window (apps with English menus; others get a normal half).
+- **Other displays.** Send a window to another display, keeping its relative size and place, also from full screen.
+  Show Display Numbers puts each number on its screen.
+- **Rescue, Tile, Gentle Arrange.** Bring back windows that are off the screen, tile the windows into a grid, or
+  spread them to the corners and edges without resizing.
+- **Keep the screen awake.** Stop the screen saver and display sleep for some minutes, hours, or until a time.
+- **Mirror for screen sharing.** Make every display a copy of the main one while you share your screen.
+
 ## Install
 
 ```sh

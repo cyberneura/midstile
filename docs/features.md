@@ -1,0 +1,104 @@
+# What Midstile can do
+
+Midstile is a menu bar app for macOS 14+ that moves windows: to the left or right half, to the full screen, or to
+another display. This page shows what you can do with it.
+
+![A new window is sent to the right half and then to the left half with Control + Option + arrow keys](images/demo.gif)
+
+- [Move a window with one shortcut](#move-a-window-with-one-shortcut)
+- [Open a panel with both Command keys](#open-a-panel-with-both-command-keys)
+- [Use macOS Split View for halves](#use-macos-split-view-for-halves)
+- [Send a window to another display](#send-a-window-to-another-display)
+- [See which number each display has](#see-which-number-each-display-has)
+- [Bring back windows that are off the screen](#bring-back-windows-that-are-off-the-screen)
+- [Tile the windows, or spread them so you can see each one](#tile-the-windows-or-spread-them-so-you-can-see-each-one)
+- [Keep the screen awake for a set time](#keep-the-screen-awake-for-a-set-time)
+- [Mirror every display while you share your screen](#mirror-every-display-while-you-share-your-screen)
+
+Midstile moves other apps' windows, so it needs the Accessibility permission (System Settings ▸ Privacy & Security ▸
+Accessibility). It does not need Screen Recording or Input Monitoring.
+
+## Move a window with one shortcut
+
+![The menu bar menu with every action and its shortcut](images/menu.png)
+
+Every action is in the menu bar menu, and the window actions have a global shortcut with Control + Option:
+
+| Action | Shortcut |
+| --- | --- |
+| Left Half / Right Half | ⌃⌥← / ⌃⌥→ |
+| Maximize | ⌃⌥↩ |
+| Toggle Full Screen | ⌃⌥F |
+| Split View Left / Right | ⌃⌥⇧← / ⌃⌥⇧→ |
+| Previous / Next Display | ⌃⌥⌘← / ⌃⌥⌘→ |
+| Rescue Off-Screen Windows | ⌃⌥R |
+| Tile Windows | ⌃⌥T |
+| Gentle Arrange | ⌃⌥G |
+
+There are only halves, not quarters, by design. A half is the half of the area below the menu bar and beside the
+Dock. Shortcuts cannot be changed yet. A shortcut that another app already uses is skipped; the action is still in
+the menu.
+
+## Open a panel with both Command keys
+
+Press the left and right Command keys together (and nothing else), and a panel opens around the mouse pointer. The
+actions are buttons with a picture of what they do, in groups: Window, Split View, All Windows, Screen Saver and
+Displays. Click a button, press the key shown in its corner, or move with the arrow keys and press Return.
+
+The action works on the window under the pointer, not only on the front window. The first line of the panel names
+its app, so you can see which window will move. The panel opens only after the Accessibility permission is given.
+
+## Use macOS Split View for halves
+
+Split View Left and Right ask the app itself to tile the window, through its Window menu, so that macOS makes the
+halves (Split View in full screen, or the tiling of macOS 15+). This works only for apps whose menus are in English
+and have a standard Window menu. For other apps, Midstile makes a normal half instead.
+
+## Send a window to another display
+
+A window moves to another display with the same relative position and size. Choose the display in the menu, on the
+map of your displays in the Command panel, or with the next and previous shortcuts. A full-screen window is taken
+out of full screen, moved, and put back into full screen on the new display.
+
+## See which number each display has
+
+![A large number 1 shown in the middle of the display, over two windows side by side](images/display-numbers.png)
+
+Displays are numbered from 1, left to right and then top to bottom. **Show Display Numbers** shows each number on
+its display for five seconds, or until you click. In the Command panel, the keys 1–9 send the window to that
+display.
+
+## Bring back windows that are off the screen
+
+**Rescue Off-Screen Windows** (⌃⌥R) finds every window that is even partly outside the visible area (past the edge of
+the displays, under the menu bar, behind the Dock) and moves it by the smallest amount that makes all of it visible.
+A window left on a monitor that was unplugged comes back to the nearest display. A window is made smaller only when
+it is larger than the display.
+
+## Tile the windows, or spread them so you can see each one
+
+**Tile Windows** (⌃⌥T) puts the windows of the current display into a grid.
+
+**Gentle Arrange** (⌃⌥G) moves the windows to the corners and edges of the display without changing their size, so
+that as much of each window as possible can be seen. Two to four windows go to the corners nearest to them; with
+more, the others are spread along the edges where their title bars stay visible. No window hides the title bar of
+another one.
+
+## Keep the screen awake for a set time
+
+![The Prevent Screen Saver window, set to keep the screen awake for 30 minutes](images/prevent-screen-saver.png)
+
+**Prevent Screen Saver** keeps the screen saver and display sleep away, either until you turn it off, or for some
+minutes, hours or days, or until a date and time. The Mac does not lock itself for being idle in that time, also on
+battery. Closing the lid still puts it to sleep.
+
+![The menu bar icon with a lightning bolt, and the menu showing when the prevention ends and the time left](images/screen-saver-prevented.png)
+
+While it is on, the menu bar icon has a lightning bolt, and the menu shows the end and the time left. **Allow Screen
+Saver** turns it off. Quitting Midstile turns it off too.
+
+## Mirror every display while you share your screen
+
+**Mirror All Displays to Main** makes every other display a copy of the main one, so a screen sharing (VNC) viewer
+sees one display instead of a very wide desktop. Choose it again to go back. No display is turned off, and macOS
+undoes the mirroring when Midstile quits. The item is in the menu only when more than one display is connected.
