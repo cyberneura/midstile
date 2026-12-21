@@ -20,16 +20,18 @@ Accessibility). It does not need Screen Recording or Input Monitoring.
 
 ## Open a panel with both Command keys
 
-![The Command panel: Window, Split View, All Windows, Screen Saver and Displays buttons, and a map of five displays under Move to Display](images/command-panel.png)
+![The Command panel: the Window, Split View, All Windows, Screen Saver and Displays groups, and a map of five displays under Move to Display](images/command-panel.png)
 
 This is the main way to use Midstile. Press the left and right Command keys together (and nothing else), and a panel
-opens around the mouse pointer. From there, one click or one key does the job:
+opens around the mouse pointer. From there you can quickly:
 
 - **Move the window to another display.** Move to Display is a map of your displays as they are arranged. Click a
-  display, or press its number, to send the window there.
-- **Split View.** Split Left (A) and Split Right (D) tile the window with macOS's own Split View (for apps whose menus are in English).
-- **Stop the screen from locking.** Prevent keeps the screen saver and display sleep away, so the Mac does not lock
-  itself for being idle. For a Time… does the same for a set time.
+  display, or press its number (1–9), to send the window there.
+- **Split View.** Split Left (A) and Split Right (D) tile the window with macOS's own Split View (for apps whose menus
+  are in English; other apps get a normal half).
+- **Keep the Mac from locking itself while you are away.** Prevent stops the screen saver and display sleep until you
+  turn it off, so the Mac does not lock itself for being idle. For a Time… opens a window where you choose how long,
+  or until when.
 
 The actions are buttons with a picture of what they do, in groups: Window, Split View, All Windows, Screen Saver and
 Displays. Click a button, press the key shown in its corner, or move with the arrow keys and press Return.
