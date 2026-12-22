@@ -14,6 +14,7 @@ another display. This page shows what you can do with it.
 - [Tile the windows, or spread them so you can see each one](#tile-the-windows-or-spread-them-so-you-can-see-each-one)
 - [Keep the screen awake for a set time](#keep-the-screen-awake-for-a-set-time)
 - [Mirror every display while you share your screen](#mirror-every-display-while-you-share-your-screen)
+- [Update from the menu](#update-from-the-menu)
 
 Midstile moves other apps' windows, so it needs the Accessibility permission (System Settings ▸ Privacy & Security ▸
 Accessibility). It does not need Screen Recording or Input Monitoring.
@@ -114,3 +115,10 @@ Saver** turns it off. Quitting Midstile turns it off too.
 **Mirror All Displays to Main** makes every other display a copy of the main one, so a screen sharing (VNC) viewer
 sees one display instead of a very wide desktop. Choose it again to go back. No display is turned off, and macOS
 undoes the mirroring when Midstile quits. The item is in the menu only when more than one display is connected.
+
+## Update from the menu
+
+**Check for Updates…** in the menu bar menu looks for a newer release. When there is one, Midstile names the new version
+and offers to install it; it downloads the update, checks its signature, replaces itself and opens again. Nothing
+checks in the background: only choosing the item does. Versions before 0.8.0 do not have the item, so update those
+once by hand (download the dmg, or `brew upgrade --cask midstile`).

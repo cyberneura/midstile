@@ -2,8 +2,9 @@
 # Builds dist/Midstile.app.
 #
 # SwiftPM produces a bare executable, so the .app around it is assembled here:
-# the universal binary and packaging/Info.plist with the version filled in from
-# the VERSION file and the build time (SOURCE_DATE_EPOCH if set, else now).
+# the universal binary, Sparkle.framework in Contents/Frameworks, and
+# packaging/Info.plist with the version filled in from the VERSION file and the
+# build time (SOURCE_DATE_EPOCH if set, else now).
 #
 #   scripts/make-app.sh
 #   MIDSTILE_SIGNING_IDENTITY="Developer ID Application: ..." scripts/make-app.sh
@@ -49,6 +50,20 @@ cp packaging/Resources/icon.icns packaging/Resources/Assets.car \
   Sources/MidstileApp/Resources/MenuBarIcon.png \
   Sources/MidstileApp/Resources/MenuBarIconAwake.png "$APP/Contents/Resources/"
 
+# Midstile is not sandboxed, so Sparkle's XPC services are not used; removing
+# them leaves less code to sign and notarize (Sparkle's sandboxing guide).
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$BIN_PATH/Sparkle.framework" "$SPARKLE"
+for helper in Autoupdate Updater.app XPCServices; do
+  [ -e "$SPARKLE/Versions/B/$helper" ] || {
+    echo "Error: Sparkle.framework/Versions/B/$helper not found; check the signing steps against this Sparkle version." >&2
+    exit 1
+  }
+done
+rm -rf "$SPARKLE/Versions/B/XPCServices"
+rm -f "$SPARKLE/XPCServices"
+
 archs=$(lipo -archs "$APP/Contents/MacOS/midstile-app")
 case "$archs" in
   *arm64*x86_64*|*x86_64*arm64*) ;;
@@ -65,14 +80,28 @@ if grep -qE "<string>__(VERSION|BUILT_AT)__</string>" "$APP/Contents/Info.plist"
   echo "Error: a placeholder is still in the Info.plist." >&2
   exit 1
 fi
+# An Ed25519 public key is 32 bytes. Anything else and Sparkle refuses every
+# update, which no build or notarization step would notice.
+public_key=$(plutil -extract SUPublicEDKey raw -o - "$APP/Contents/Info.plist")
+if ! [[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] ||
+  [ "$(printf '%s' "$public_key" | base64 -D 2>/dev/null | wc -c | tr -d ' ')" != 32 ]; then
+  echo "Error: SUPublicEDKey in packaging/Info.plist is not an EdDSA public key: $public_key" >&2
+  exit 1
+fi
 
+# Inside out, each piece on its own: --deep would sign every nested piece the
+# same way and is not meant for signing (Sparkle's documentation and Apple's).
 IDENTITY="${MIDSTILE_SIGNING_IDENTITY:--}"
 if [ "$IDENTITY" = "-" ]; then
-  codesign --force --sign - "$APP"
+  SIGN=(codesign --force --sign -)
 else
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  SIGN=(codesign --force --options runtime --timestamp --sign "$IDENTITY")
 fi
-codesign --verify --strict --verbose=2 "$APP"
+"${SIGN[@]}" "$SPARKLE/Versions/B/Autoupdate"
+"${SIGN[@]}" "$SPARKLE/Versions/B/Updater.app"
+"${SIGN[@]}" "$SPARKLE"
+"${SIGN[@]}" "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
 
 mv "$APP" "$FINAL"
 echo "Built $FINAL"

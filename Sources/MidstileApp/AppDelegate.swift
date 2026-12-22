@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The item in the menu that was built last.
     private weak var screenSaverItem: NSMenuItem?
     private let actionPanel = ActionPanel()
+    private let quitConfirmation = QuitConfirmation()
+    private let updates = Updates(isPackagedApp: AppDelegate.isPackagedApp)
     /// What the ⌘+⌘ panel acts on, from the chord until the panel is done.
     private var chordSession: ChordSession?
     private var trustTimer: Timer?
@@ -45,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var activationObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        quitConfirmation.install()
         setUpStatusItem()
         screenSaverBlocker.onChange = { [weak self] in
             guard let self else { return }
@@ -178,9 +181,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let licenses = NSMenuItem(title: "Third-Party Licenses", action: #selector(showLicenses), keyEquivalent: "")
         licenses.target = self
         menu.addItem(licenses)
+        if let updates {
+            menu.addItem(updates.menuItem())
+        }
 
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit Midstile", action: #selector(quit), keyEquivalent: "q")
+        // No key equivalent: ⌘Q goes through QuitConfirmation, and a click
+        // quits without asking.
+        let quit = NSMenuItem(title: "Quit Midstile", action: #selector(quit), keyEquivalent: "")
         quit.target = self
         menu.addItem(quit)
     }
