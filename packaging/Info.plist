@@ -59,7 +59,7 @@
 	<key>SUFeedURL</key>
 	<string>https://github.com/cyberneura/midstile/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>__SPARKLE_PUBLIC_KEY__</string>
+	<string>+5iBJQK4jVZAbrFztzUjOrDWQeJhL7v4DDbvRCO0xiw=</string>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
 	<key>SUAllowsAutomaticUpdates</key>
