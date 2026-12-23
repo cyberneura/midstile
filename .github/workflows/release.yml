@@ -182,6 +182,8 @@ jobs:
     outputs:
       asset_id: ${{ steps.upload.outputs.asset_id }}
       sha256: ${{ steps.upload.outputs.sha256 }}
+      appcast_asset_id: ${{ steps.upload.outputs.appcast_asset_id }}
+      appcast_sha256: ${{ steps.upload.outputs.appcast_sha256 }}
     steps:
       # This job holds the signing certificate: no credentials left in
       # .git/config, and every action pinned to a commit.
@@ -194,7 +196,8 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode.app
 
       # A missing secret would otherwise surface as an ad-hoc signed app (an
-      # empty identity falls back to ad hoc) or a confusing notarytool error.
+      # empty identity falls back to ad hoc), a confusing notarytool error, or
+      # a sign_update failure after the whole build and notarization.
       - name: Check signing secrets
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -203,19 +206,23 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           missing=()
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
-            APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID SPARKLE_ED_PRIVATE_KEY; do
             if [ -z "${!name}" ]; then
               missing+=("$name")
             fi
           done
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Missing repository secrets: ${missing[*]}"
+            if [[ " ${missing[*]} " == *" SPARKLE_ED_PRIVATE_KEY "* ]]; then
+              echo "::error::SPARKLE_ED_PRIVATE_KEY is the EdDSA private key whose public key is SUPublicEDKey in packaging/Info.plist (generate_keys -x exports it)."
+            fi
             exit 1
           fi
-          echo "All signing and notarization secrets are present."
+          echo "All signing, notarization and update signing secrets are present."
 
       # The keychain password is thrown away with the runner, so it is
       # generated rather than kept as a secret.
@@ -287,7 +294,22 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
           echo "dmg=$DMG" >> "$GITHUB_OUTPUT"
 
-      - name: Upload the dmg to the draft release
+      # Signed after stapling: the ticket changes the dmg's bytes, and Sparkle
+      # checks the signature over the file as downloaded. The script verifies
+      # the appcast against the SUPublicEDKey of the app in the dmg.
+      - name: Sign the update and write the appcast
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.plan.outputs.version }}
+          DMG: ${{ steps.dmg.outputs.dmg }}
+        run: |
+          scripts/make-appcast.sh "$DMG" \
+            "https://github.com/${GH_REPO}/releases/download/${TAG}/$(basename "$DMG")" \
+            dist/appcast.xml
+          cat dist/appcast.xml
+
+      - name: Upload the dmg and the appcast to the draft release
         id: upload
         env:
           GH_TOKEN: ${{ github.token }}
@@ -312,17 +334,26 @@ jobs:
             gh api -X DELETE "repos/${GH_REPO}/releases/assets/${id}"
             echo "Deleted the previous asset ${id}."
           done
-          NAME=$(basename "$DMG")
+          upload() {
+            local file=$1 type=$2 name asset_id
+            name=$(basename "$file")
+            asset_id=$(gh api -X POST "https://uploads.github.com/repos/${GH_REPO}/releases/${RELEASE_ID}/assets?name=${name}" \
+              -H "Content-Type: ${type}" --input "$file" --jq '.id')
+            if ! [[ "$asset_id" =~ ^[0-9]+$ ]]; then
+              echo "::error::the upload of ${name} did not return an asset id (got '${asset_id}')." >&2
+              return 1
+            fi
+            echo "Uploaded ${name} as asset ${asset_id} (sha256 $(shasum -a 256 "$file" | awk '{print $1}'))." >&2
+            echo "$asset_id"
+          }
           SHA256=$(shasum -a 256 "$DMG" | awk '{print $1}')
-          asset_id=$(gh api -X POST "https://uploads.github.com/repos/${GH_REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" \
-            -H "Content-Type: application/x-apple-diskimage" --input "$DMG" --jq '.id')
-          if ! [[ "$asset_id" =~ ^[0-9]+$ ]]; then
-            echo "::error::the upload did not return an asset id (got '${asset_id}')."
-            exit 1
-          fi
-          echo "Uploaded ${NAME} as asset ${asset_id} (sha256 ${SHA256})."
+          APPCAST_SHA256=$(shasum -a 256 dist/appcast.xml | awk '{print $1}')
+          asset_id=$(upload "$DMG" application/x-apple-diskimage)
+          appcast_asset_id=$(upload dist/appcast.xml application/xml)
           echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "appcast_asset_id=$appcast_asset_id" >> "$GITHUB_OUTPUT"
+          echo "appcast_sha256=$APPCAST_SHA256" >> "$GITHUB_OUTPUT"
 
   # Publishes the draft only after the build and upload succeeded; a failed
   # run leaves a draft, which the next run of the same version reuses.
@@ -349,6 +380,8 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           ASSET_ID: ${{ needs.build.outputs.asset_id }}
           SHA256: ${{ needs.build.outputs.sha256 }}
+          APPCAST_ASSET_ID: ${{ needs.build.outputs.appcast_asset_id }}
+          APPCAST_SHA256: ${{ needs.build.outputs.appcast_sha256 }}
         run: |
           release=$(bash scripts/release-decide.sh)
           if [ "$release" != "true" ]; then
@@ -356,17 +389,27 @@ jobs:
             exit 1
           fi
           TAG="v${VERSION}" COMMIT="$GITHUB_SHA" bash scripts/check-release-tag.sh
-          # Exactly the dmg this run's build notarized, and nothing else: a
-          # re-run of publish alone, after another run touched the draft, must
-          # not publish a missing or different file.
+          # Exactly the dmg this run's build notarized and the appcast it
+          # signed, and nothing else: a re-run of publish alone, after another
+          # run touched the draft, must not publish a missing or different file.
           assets=$(gh api --paginate "repos/${GH_REPO}/releases/${RELEASE_ID}/assets?per_page=100" \
             --jq '.[] | "\(.id) \(.state) \(.name) \(.digest)"')
-          expected="${ASSET_ID} uploaded Midstile-${VERSION}.dmg sha256:${SHA256}"
+          assets=$(printf '%s\n' "$assets" | sort)
+          expected=$(printf '%s\n' \
+            "${ASSET_ID} uploaded Midstile-${VERSION}.dmg sha256:${SHA256}" \
+            "${APPCAST_ASSET_ID} uploaded appcast.xml sha256:${APPCAST_SHA256}" | sort)
           if [ "$assets" != "$expected" ]; then
-            echo "::error::the draft does not hold exactly the dmg this run built."
+            echo "::error::the draft does not hold exactly the dmg and the appcast this run built."
             echo "expected: ${expected}"
             echo "found:"
             echo "${assets:-(nothing)}"
+            exit 1
+          fi
+          # A re-run of publish alone keeps the release id of its run; that
+          # release may have been retagged or published since.
+          state=$(gh api "repos/${GH_REPO}/releases/${RELEASE_ID}" --jq '"\(.draft) \(.tag_name)"')
+          if [ "$state" != "true v${VERSION}" ]; then
+            echo "::error::release ${RELEASE_ID} is no longer the draft of v${VERSION} (draft, tag: ${state}). Not touching it."
             exit 1
           fi
           gh api -X PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" \
