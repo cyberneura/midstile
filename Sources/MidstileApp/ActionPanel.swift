@@ -13,6 +13,8 @@ final class ActionPanel {
     enum Choice {
         case item(PanelItem)
         case display(CGDirectDisplayID)
+        /// For the display under the pointer.
+        case autoTile(AutoTileSettings.Mode)
     }
 
     struct Display {
@@ -32,8 +34,8 @@ final class ActionPanel {
         var windowFound: Bool
         var rows: [[PanelSection]]
         var isMirroring: Bool
-        /// Whether the display under the pointer is tiled automatically.
-        var isAutoTiled: Bool
+        /// Auto Tile on the display under the pointer.
+        var autoTile: (displayNumber: Int, mode: AutoTileSettings.Mode)?
         var displays: [Display]
         /// The target window in AX coordinates, drawn on the display map.
         var windowFrame: CGRect?
@@ -122,6 +124,7 @@ final class ActionPanel {
         guard let panel else { return }
         // Forgotten first: taking the panel off screen makes it resign key.
         self.panel = nil
+        contentView?.closeMenu()
         contentView = nil
         onChoose = nil
         onDismiss = nil

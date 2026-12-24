@@ -8,6 +8,12 @@ import MidstileCore
 class PanelControl: NSView {
     var onPress: (() -> Void)?
 
+    /// Called when the mouse button is held down on the control, instead of
+    /// `onPress`.
+    var onHold: (() -> Void)?
+    private static let holdTime: TimeInterval = 0.4
+    private var holdTimer: Timer?
+
     var isEnabled = true {
         didSet { alphaValue = isEnabled ? 1 : 0.3 }
     }
@@ -52,14 +58,32 @@ class PanelControl: NSView {
 
     override func mouseDown(with event: NSEvent) {
         isPressed = isEnabled && isArmed
+        guard isPressed, onHold != nil else { return }
+        // A timer and not the main queue: a menu opened from a block of the
+        // queue would keep the queue's other blocks waiting.
+        holdTimer = Timer.scheduledTimer(withTimeInterval: Self.holdTime, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isPressed else { return }
+                self.isPressed = false
+                self.onHold?()
+            }
+        }
+    }
+
+    private func stopHoldTimer() {
+        holdTimer?.invalidate()
+        holdTimer = nil
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard isEnabled else { return }
+        // Not after a hold, whose menu has taken over.
+        guard isEnabled, onHold == nil || isPressed else { return }
         isPressed = bounds.contains(convert(event.locationInWindow, from: nil))
+        if !isPressed { stopHoldTimer() }
     }
 
     override func mouseUp(with event: NSEvent) {
+        stopHoldTimer()
         // A second click on the same spot is meant.
         isArmed = true
         guard isPressed else { return }
@@ -116,6 +140,17 @@ final class PanelButton: PanelControl {
             .foregroundColor: foreground,
             .paragraphStyle: centered
         ]).draw(in: CGRect(x: 4, y: 50, width: bounds.width - 8, height: 16))
+
+        if onHold != nil {
+            // The usual mark of a button with more behind it.
+            let corner = NSBezierPath()
+            corner.move(to: CGPoint(x: bounds.width - 8, y: bounds.height - 14))
+            corner.line(to: CGPoint(x: bounds.width - 8, y: bounds.height - 8))
+            corner.line(to: CGPoint(x: bounds.width - 14, y: bounds.height - 8))
+            corner.close()
+            foreground.setFill()
+            corner.fill()
+        }
 
         guard let key = item.key else { return }
         let right = NSMutableParagraphStyle()
@@ -235,6 +270,8 @@ final class PanelContentView: NSView {
     private var rows: [[PanelControl]] = []
     private weak var highlighted: PanelControl?
     private weak var unarmed: PanelControl?
+    private var openMenu: NSMenu?
+    private var chosenMode: AutoTileSettings.Mode?
 
     init(content: ActionPanel.Content) {
         super.init(frame: .zero)
@@ -315,10 +352,17 @@ final class PanelContentView: NSView {
                     origin: CGPoint(x: x, y: top),
                     item: item,
                     isOn: (item == .toggleDisplayMirroring && content.isMirroring)
-                        || (item == .toggleAutoTile && content.isAutoTiled)
+                        || (item == .toggleAutoTile && (content.autoTile?.mode ?? .off) != .off)
                 )
                 button.isEnabled = content.windowFound || !item.needsWindow
                 button.onPress = { [weak self] in self?.onChoose?(.item(item)) }
+                if item == .toggleAutoTile, let autoTile = content.autoTile {
+                    button.toolTip = "\(item.title) (hold for options)"
+                    button.onHold = { [weak self, weak button] in
+                        guard let self, let button else { return }
+                        self.showAutoTileMenu(under: button, displayNumber: autoTile.displayNumber, mode: autoTile.mode)
+                    }
+                }
                 addSubview(button)
                 rows[rows.count - 1].append(button)
                 x += PanelButton.size.width + Metrics.buttonGap
@@ -345,6 +389,56 @@ final class PanelContentView: NSView {
             rows[rows.count - 1].append(contentsOf: map.buttons)
             return Metrics.captionHeight + Metrics.mapHeight
         }
+    }
+
+    // MARK: - Auto Tile menu
+
+    private func showAutoTileMenu(under button: NSView, displayNumber: Int, mode: AutoTileSettings.Mode) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(.sectionHeader(title: "Auto Tile — Display \(displayNumber)"))
+        for choice in AutoTileSettings.Mode.allCases {
+            let item = NSMenuItem(title: choice.title, action: #selector(chooseAutoTile(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice
+            item.state = choice == mode ? .on : .off
+            menu.addItem(item)
+        }
+        openMenu = menu
+        chosenMode = nil
+        let place = CGPoint(x: 0, y: button.bounds.height + 4)
+        let opened = ProcessInfo.processInfo.systemUptime
+        menu.popUp(positioning: nil, at: place, in: button)
+        // Letting go of the button that opened the menu can close it. Then it
+        // is opened again, now to stay.
+        if chosenMode == nil, openMenu != nil, wasOnlyLetGo(since: opened), isPointer(over: button) {
+            menu.popUp(positioning: nil, at: place, in: button)
+        }
+        openMenu = nil
+        if let chosenMode { onChoose?(.autoTile(chosenMode)) }
+    }
+
+    @objc private func chooseAutoTile(_ sender: NSMenuItem) {
+        chosenMode = sender.representedObject as? AutoTileSettings.Mode
+    }
+
+    private func wasOnlyLetGo(since time: TimeInterval) -> Bool {
+        let elapsed = ProcessInfo.processInfo.systemUptime - time
+        func happened(_ type: CGEventType) -> Bool {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type) < elapsed
+        }
+        return happened(.leftMouseUp) && !happened(.leftMouseDown) && !happened(.rightMouseDown) && !happened(.keyDown)
+    }
+
+    private func isPointer(over view: NSView) -> Bool {
+        guard let window = view.window else { return false }
+        return view.bounds.contains(view.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    /// For the panel closing under the menu.
+    func closeMenu() {
+        openMenu?.cancelTracking()
+        openMenu = nil
     }
 
     // MARK: - Highlight

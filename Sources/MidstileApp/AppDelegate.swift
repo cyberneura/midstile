@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case allowScreenSaver
         /// The display by its settings key.
         case toggleAutoTile(String)
+        case setAutoTile(String, AutoTileSettings.Mode)
         case showAutoTileSettings
     }
 
@@ -337,6 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             screenSaverBlocker.stop()
         case .toggleAutoTile(let key):
             autoTile.update { $0[key].isOn.toggle() }
+        case .setAutoTile(let key, let mode):
+            autoTile.update { $0[key].mode = mode }
         case .showAutoTileSettings:
             autoTileWindow.show()
         }
@@ -448,7 +451,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             windowFound: windowFound,
             rows: PanelLayout.rows(screenSaver: screenSaverBlocker.session, canMirror: online.count > 1, now: Date()),
             isMirroring: DisplayMirroring.isMirroring(online),
-            isAutoTiled: session.displayKey.map { autoTile.settings[$0].isOn } ?? false,
+            autoTile: session.displays.first { Displays.key(of: $0.screen) == session.displayKey }
+                .map { ($0.number, autoTile.settings[Displays.key(of: $0.screen)].mode) },
             displays: session.displays.compactMap { display in
                 display.id.map {
                     ActionPanel.Display(number: display.number, name: display.screen.localizedName, id: $0, frame: display.frame)
@@ -496,6 +500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .item(.action(let action)): return .window(.action(action))
         case .item(.showDisplayNumbers): return .showDisplayNumbers
         case .item(.toggleDisplayMirroring): return .toggleDisplayMirroring
+        case .autoTile(let mode): return displayKey.map { .setAutoTile($0, mode) }
         case .item(.toggleAutoTile): return displayKey.map(MenuCommand.toggleAutoTile)
         case .item(.preventScreenSaver): return .preventScreenSaver
         case .item(.preventScreenSaverForLimitedTime): return .preventScreenSaverForLimitedTime

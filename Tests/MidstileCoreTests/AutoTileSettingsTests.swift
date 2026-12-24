@@ -40,6 +40,23 @@ final class AutoTileSettingsTests: XCTestCase {
         XCTAssertTrue(settings["unplugged"].isOn)
     }
 
+    func testEveryModeReadsBackAndOffKeepsTheNotificationSetting() {
+        // Arrange
+        var display = AutoTileSettings.Display()
+
+        for mode in AutoTileSettings.Mode.allCases {
+            // Act
+            display.mode = mode
+
+            // Assert
+            XCTAssertEqual(display.mode, mode)
+        }
+        display.mode = .onAvoidingNotifications
+        display.mode = .off
+        display.isOn = true
+        XCTAssertEqual(display.mode, .onAvoidingNotifications)
+    }
+
     func testSettingsSurviveEncoding() throws {
         // Arrange
         var settings = AutoTileSettings()

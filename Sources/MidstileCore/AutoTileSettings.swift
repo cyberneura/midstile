@@ -13,6 +13,33 @@ public struct AutoTileSettings: Codable, Equatable, Sendable {
             self.isOn = isOn
             self.avoidsNotifications = avoidsNotifications
         }
+
+        public var mode: Mode {
+            get {
+                guard isOn else { return .off }
+                return avoidsNotifications ? .onAvoidingNotifications : .on
+            }
+            set {
+                isOn = newValue != .off
+                // Off keeps the choice for the next time it is switched on.
+                if isOn { avoidsNotifications = newValue == .onAvoidingNotifications }
+            }
+        }
+    }
+
+    /// Both settings of a display as one choice, in menu order.
+    public enum Mode: CaseIterable, Sendable {
+        case on
+        case onAvoidingNotifications
+        case off
+
+        public var title: String {
+            switch self {
+            case .on: return "On"
+            case .onAvoidingNotifications: return "On, Keeping Notification Area Free"
+            case .off: return "Off"
+            }
+        }
     }
 
     private var displays: [String: Display] = [:]
