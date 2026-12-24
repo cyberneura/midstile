@@ -113,10 +113,12 @@ public struct AutoTiler {
 
     /// Where to move a window that came out larger than its tile, so that it
     /// covers a neighbour instead of reaching out of the area. nil when it is
-    /// fine where it is, or is still where it was `before` (some apps answer
-    /// before they have moved the window).
+    /// fine where it is, or is still where it was `before`, away from its tile
+    /// (some apps answer before they have moved the window).
     public static func origin(for placement: Placement, before: CGRect, reached: CGRect) -> CGPoint? {
-        guard !same(reached, before) else { return nil }
+        let target = placement.frame
+        let isAtTile = abs(reached.minX - target.minX) <= tolerance && abs(reached.minY - target.minY) <= tolerance
+        guard isAtTile || !same(reached, before) else { return nil }
         let area = placement.area
         let origin = CGPoint(
             x: max(area.minX, min(reached.minX, area.maxX - reached.width)),

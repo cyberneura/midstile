@@ -327,6 +327,22 @@ final class AutoTilerTests: XCTestCase {
         XCTAssertEqual(origin, CGPoint(x: 100, y: 0))
     }
 
+    func testAWindowThatWasAtItsTileAndDoesNotShrinkIsBroughtInside() {
+        // Arrange
+        var desk = desk(right: true)
+        desk.open(1, 0, 0)
+        desk.windows.append(.init(id: 2, pid: 1, frame: CGRect(x: 100, y: 10, width: 900, height: 700)))
+        desk.smallestWidth[2] = 900
+        desk.tile()
+
+        // Act: something puts it back at the corner of its tile.
+        desk[2] = CGRect(x: 500, y: 0, width: 900, height: 800)
+        desk.tile()
+
+        // Assert
+        XCTAssertEqual(desk[2], CGRect(x: 100, y: 0, width: 900, height: 800))
+    }
+
     func testComingBackToASpaceKeepsAWindowTallerThanItsTileInPlace() {
         // Arrange: 4 starts above 3, although it is after it.
         var desk = desk()
