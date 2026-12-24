@@ -63,7 +63,8 @@ class PanelControl: NSView {
         // queue would keep the queue's other blocks waiting.
         holdTimer = Timer.scheduledTimer(withTimeInterval: Self.holdTime, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.isPressed else { return }
+                // The button can be up already, with its event still to come.
+                guard let self, self.isPressed, NSEvent.pressedMouseButtons & 1 != 0 else { return }
                 self.isPressed = false
                 self.onHold?()
             }
@@ -264,6 +265,8 @@ final class PanelContentView: NSView {
     }
 
     var onChoose: ((ActionPanel.Choice) -> Void)?
+    /// A click outside the panel closed the Auto Tile menu.
+    var onClickOutside: (() -> Void)?
 
     /// The buttons of each of the panel's rows in reading order, which is
     /// the order the arrow keys walk them in.
@@ -414,20 +417,32 @@ final class PanelContentView: NSView {
         if chosenMode == nil, openMenu != nil, wasOnlyLetGo(since: opened), isPointer(over: button) {
             menu.popUp(positioning: nil, at: place, in: button)
         }
+        let isStillOpen = openMenu != nil
         openMenu = nil
-        if let chosenMode { onChoose?(.autoTile(chosenMode)) }
+        if let chosenMode {
+            onChoose?(.autoTile(chosenMode))
+        } else if isStillOpen, !isPointer(over: self), wasClicked(since: opened) {
+            // The menu can take the click, and the panel's monitor for clicks
+            // in other apps then does not see it.
+            onClickOutside?()
+        }
     }
 
     @objc private func chooseAutoTile(_ sender: NSMenuItem) {
         chosenMode = sender.representedObject as? AutoTileSettings.Mode
     }
 
-    private func wasOnlyLetGo(since time: TimeInterval) -> Bool {
+    private func happened(_ type: CGEventType, since time: TimeInterval) -> Bool {
         let elapsed = ProcessInfo.processInfo.systemUptime - time
-        func happened(_ type: CGEventType) -> Bool {
-            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type) < elapsed
-        }
-        return happened(.leftMouseUp) && !happened(.leftMouseDown) && !happened(.rightMouseDown) && !happened(.keyDown)
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type) < elapsed
+    }
+
+    private func wasClicked(since time: TimeInterval) -> Bool {
+        happened(.leftMouseDown, since: time) || happened(.rightMouseDown, since: time)
+    }
+
+    private func wasOnlyLetGo(since time: TimeInterval) -> Bool {
+        happened(.leftMouseUp, since: time) && !wasClicked(since: time) && !happened(.keyDown, since: time)
     }
 
     private func isPointer(over view: NSView) -> Bool {

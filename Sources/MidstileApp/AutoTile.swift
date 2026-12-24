@@ -387,14 +387,11 @@ final class AutoTile {
         for placement in placements {
             guard let (tracked, key) = places[placement.id], let entry = tracked.windows[key], let before = entry.frame else { continue }
             let window = entry.window
-            guard window.setFrame(placement.frame), var reached = window.frame else {
+            guard let reached = place(window, as: placement, before: before) else {
                 tiler.didPlace(placement.id, reached: nil)
                 tracked.windows[key]?.isCurrent = false
                 retry(tracked.app.processIdentifier)
                 continue
-            }
-            if let origin = AutoTiler.origin(for: placement, before: before, reached: reached), window.setPosition(origin) {
-                reached = window.frame ?? reached
             }
             tiler.didPlace(placement.id, reached: reached)
             tracked.windows[key]?.frame = reached
@@ -402,6 +399,14 @@ final class AutoTile {
         if !placements.isEmpty {
             logger.info("auto tile moved \(placements.count, privacy: .public) windows")
         }
+    }
+
+    /// Returns where the window is afterwards; nil when the app refused a
+    /// step or did not answer.
+    private func place(_ window: AXWindow, as placement: AutoTiler.Placement, before: CGRect) -> CGRect? {
+        guard window.setFrame(placement.frame), let reached = window.frame else { return nil }
+        guard let origin = AutoTiler.origin(for: placement, before: before, reached: reached) else { return reached }
+        return window.setPosition(origin) ? window.frame : nil
     }
 
     private func waitsForMouse() -> Bool {

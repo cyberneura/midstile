@@ -63,6 +63,7 @@ final class ActionPanel {
         close()
         let view = PanelContentView(content: content)
         view.onChoose = { [weak self] choice in self?.onChoose?(choice) }
+        view.onClickOutside = { [weak self] in self?.onDismiss?() }
         let panel = KeyPanel(
             contentRect: CGRect(origin: .zero, size: view.frame.size),
             styleMask: [.borderless, .nonactivatingPanel],
