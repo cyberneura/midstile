@@ -95,17 +95,26 @@ enum AX {
     }
 
     /// Several attributes in one round trip to the app, in the order asked;
-    /// one the element does not have is nil. nil when the app did not answer.
+    /// one the element does not have is nil. nil when the app did not answer,
+    /// also if only for one of them.
     static func attributes(_ element: AXUIElement, _ names: [String]) -> [CFTypeRef?]? {
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values) == .success,
               let values = values as [CFTypeRef]?, values.count == names.count
         else { return nil }
-        return values.map { value in
-            // A missing one is an AXValue holding the error.
-            guard CFGetTypeID(value) == AXValueGetTypeID() else { return value }
-            return AXValueGetType(value as! AXValue) == .axError ? nil : value
+        var result: [CFTypeRef?] = []
+        for value in values {
+            // One that could not be read is an AXValue holding the error.
+            guard CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetType(value as! AXValue) == .axError else {
+                result.append(value)
+                continue
+            }
+            var error = AXError.failure
+            AXValueGetValue(value as! AXValue, .axError, &error)
+            guard error == .noValue || error == .attributeUnsupported else { return nil }
+            result.append(nil)
         }
+        return result
     }
 
     @discardableResult

@@ -226,9 +226,20 @@ public struct AutoTiler {
         // Those with one possible tile first.
         candidates.sort { ($0.cells.count, $0.id) < ($1.cells.count, $1.id) }
         var order: [Int?] = Array(repeating: nil, count: cells.count)
+        let possible = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, $0.cells) })
+        /// Takes a possible tile, if need be by moving the window that has it
+        /// to another one of its own.
+        func assign(_ id: Int, trying tried: inout Set<Int>) -> Bool {
+            for cell in possible[id] ?? [] where tried.insert(cell).inserted {
+                if let holder = order[cell], !assign(holder, trying: &tried) { continue }
+                order[cell] = id
+                return true
+            }
+            return false
+        }
         for candidate in candidates {
-            guard let free = candidate.cells.first(where: { order[$0] == nil }) else { return nil }
-            order[free] = candidate.id
+            var tried: Set<Int> = []
+            guard assign(candidate.id, trying: &tried) else { return nil }
         }
         return order.compactMap { $0 }
     }

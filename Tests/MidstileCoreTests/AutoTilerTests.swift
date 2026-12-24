@@ -347,6 +347,29 @@ final class AutoTilerTests: XCTestCase {
         XCTAssertEqual(placements.first?.frame, cells(4, in: left)[3])
     }
 
+    func testComingBackToASpaceFindsTheTilesOfSeveralWindowsTooLargeForThem() {
+        // Arrange: each could be in one of two tiles, and only one of the two
+        // is right for 1 and for 4.
+        var desk = desk()
+        desk.windows = [
+            .init(id: 1, pid: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 400)),
+            .init(id: 2, pid: 1, frame: CGRect(x: 0, y: 0, width: 500, height: 800)),
+            .init(id: 3, pid: 1, frame: CGRect(x: 0, y: 0, width: 500, height: 800)),
+            .init(id: 4, pid: 1, frame: CGRect(x: 0, y: 400, width: 1000, height: 400))
+        ]
+        desk.tiler.spaceDidChange()
+
+        // Act
+        let placements = desk.tiler.plan(windows: desk.windows, displays: desk.displays, now: 0)
+
+        // Assert
+        let tiles = Dictionary(uniqueKeysWithValues: placements.map { ($0.id, $0.frame) })
+        let cells = cells(4, in: left)
+        XCTAssertEqual(tiles[1], cells[1])
+        XCTAssertEqual(tiles[4], cells[3])
+        XCTAssertEqual(Set([tiles[2], tiles[3]].compactMap { $0?.minY }), [cells[0].minY, cells[2].minY])
+    }
+
     func testAnotherTabTakesOverTheTile() {
         // Arrange
         var desk = deskOfFour()

@@ -71,7 +71,8 @@ final class AutoTile {
 
     private var firstRequest: TimeInterval?
     private var dueAt: TimeInterval = 0
-    private var timerIsSet = false
+    private var timerDueAt: TimeInterval?
+    private var timerNumber = 0
     private var holdUntil: TimeInterval = 0
 
     /// The windows that moved while the mouse button was down.
@@ -308,8 +309,9 @@ final class AutoTile {
         lastMouseUp = Self.now
         for pid in windows.values { apps[pid]?.needsReading = true }
         schedule()
-        // An action under way decides where the window goes.
-        guard !windowManager.isBusy, let pointer = PointerWindow.location() else { return }
+        // An action under way, or macOS after a change of the displays,
+        // decides where the window goes.
+        guard !windowManager.isBusy, Self.now >= holdUntil, let pointer = PointerWindow.location() else { return }
         let previous = windows.map { key, pid in (key, pid, apps[pid]?.windows[key]?.frame) }
         for pid in Set(windows.values) { apps[pid].map(read) }
         let displays = displays()
@@ -337,14 +339,17 @@ final class AutoTile {
         setTimer()
     }
 
-    /// One timer at a time; it is set again if more was reported meanwhile.
+    /// One timer counts at a time. It is set again when it fires too early,
+    /// and replaced only when it would fire too late.
     private func setTimer() {
-        guard !timerIsSet else { return }
-        timerIsSet = true
+        if let timerDueAt, timerDueAt <= dueAt { return }
+        timerDueAt = dueAt
+        timerNumber += 1
+        let number = timerNumber
         DispatchQueue.main.asyncAfter(deadline: .now() + max(dueAt - Self.now, 0)) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                self.timerIsSet = false
+                guard let self, self.timerNumber == number else { return }
+                self.timerDueAt = nil
                 guard self.isRunning, self.firstRequest != nil else { return }
                 if Self.now < self.dueAt - 0.005 {
                     self.setTimer()
@@ -360,14 +365,12 @@ final class AutoTile {
         // `onIdle` comes back here.
         guard !windowManager.isBusy else { return }
         // A drag can have begun without a report of it yet.
-        if Self.isMouseDown {
-            dueAt = Self.now + Self.mouseDownDelay
-            setTimer()
-            return
-        }
+        guard !waitsForMouse() else { return }
         finishDrag()
-        firstRequest = nil
         for tracked in apps.values where tracked.needsReading { read(tracked) }
+        // Reading takes a while when an app is slow.
+        guard !waitsForMouse() else { return }
+        firstRequest = nil
 
         var windows: [AutoTiler.Window] = []
         var places: [Int: (app: TrackedApp, key: ElementKey)] = [:]
@@ -386,6 +389,7 @@ final class AutoTile {
             let window = entry.window
             guard window.setFrame(placement.frame), var reached = window.frame else {
                 tiler.didPlace(placement.id, reached: nil)
+                tracked.windows[key]?.isCurrent = false
                 retry(tracked.app.processIdentifier)
                 continue
             }
@@ -398,6 +402,13 @@ final class AutoTile {
         if !placements.isEmpty {
             logger.info("auto tile moved \(placements.count, privacy: .public) windows")
         }
+    }
+
+    private func waitsForMouse() -> Bool {
+        guard Self.isMouseDown else { return false }
+        dueAt = Self.now + Self.mouseDownDelay
+        setTimer()
+        return true
     }
 
     private func read(_ tracked: TrackedApp) {
