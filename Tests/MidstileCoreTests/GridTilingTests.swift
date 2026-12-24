@@ -31,10 +31,19 @@ final class GridTilingTests: XCTestCase {
     }
 
     func testLastRowIsStretched() {
+        let frames = GridTiling.frames(count: 5, in: area)
+        XCTAssertEqual(frames.count, 5)
+        XCTAssertEqual(frames[3], CGRect(x: 0, y: 462, width: 720, height: 438))
+        XCTAssertEqual(frames[4], CGRect(x: 720, y: 462, width: 720, height: 438))
+    }
+
+    func testThreeWindowsAreOneOnTheLeftAndTwoOnTheRight() {
         let frames = GridTiling.frames(count: 3, in: area)
-        XCTAssertEqual(frames.count, 3)
-        XCTAssertEqual(frames[2].minX, area.minX)
-        XCTAssertEqual(frames[2].width, area.width)
+        XCTAssertEqual(frames, [
+            CGRect(x: 0, y: 25, width: 720, height: 875),
+            CGRect(x: 720, y: 25, width: 720, height: 437),
+            CGRect(x: 720, y: 462, width: 720, height: 438)
+        ])
     }
 
     func testCellsStayInsideAndDoNotOverlap() {
@@ -64,13 +73,15 @@ final class GridTilingTests: XCTestCase {
     }
 
     func testTilingTwiceChangesNothing() {
-        var windows: [CGRect] = []
-        for index in 0..<5 {
-            let x = CGFloat((index * 97) % 500)
-            let y = CGFloat(30 + (index * 61) % 300)
-            windows.append(CGRect(x: x, y: y, width: 400, height: 300))
+        for count in 1...7 {
+            var windows: [CGRect] = []
+            for index in 0..<count {
+                let x = CGFloat((index * 97) % 500)
+                let y = CGFloat(30 + (index * 61) % 300)
+                windows.append(CGRect(x: x, y: y, width: 400, height: 300))
+            }
+            let once = GridTiling.tile(windows, in: area)
+            XCTAssertEqual(GridTiling.tile(once, in: area), once, "\(count) windows")
         }
-        let once = GridTiling.tile(windows, in: area)
-        XCTAssertEqual(GridTiling.tile(once, in: area), once)
     }
 }

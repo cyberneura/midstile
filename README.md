@@ -24,6 +24,8 @@ Website: https://www.cyberneura.com/app/midstile
   Show Display Numbers puts each number on its screen.
 - **Rescue, Tile, Gentle Arrange.** Bring back windows that are off the screen, tile the windows into a grid, or
   spread them to the corners and edges without resizing.
+- **Auto Tile.** Keep the windows of the displays you choose tiled: a new window gets its place, and the others fill
+  the space of a closed one. Drag a window onto another tile to change places.
 - **Keep the screen awake.** Stop the screen saver and display sleep for some minutes, hours, or until a time.
 - **Mirror for screen sharing.** Make every display a copy of the main one while you share your screen.
 
@@ -55,7 +57,14 @@ Or download `Midstile-<version>.dmg` from [Releases](https://github.com/cyberneu
 - **Start at Login** in the menu bar menu opens Midstile when you log in. macOS remembers the app by its location, so turn it on from the copy in Applications. If you turn Midstile off under System Settings ▸ General ▸ Login Items, the menu item takes you back there.
 - **Left + right Command panel**: press both Command keys together (and nothing else) to open a panel around the mouse pointer. The actions are buttons with a picture of what they do, grouped by kind: Window, Split View, All Windows, Screen Saver and Displays. **Move to Display** is a map of your displays as they are arranged, with the window drawn where it is now; click a display to send the window there. Click a button, press its key (shown in its corner), or move with the arrow keys and press Return. Escape or a click elsewhere closes the panel. The action applies to the window under the pointer (or, when the pointer is on the desktop, the Dock or the menu bar, to the frontmost window); the panel's first line names its app. Tile and Gentle Arrange use that window's display. The focus stays where it was, except for Split View, which has to bring the target app to the front, Gentle Arrange, which makes the lowest window the active one when the windows have to be stacked anew, and Rescue, which makes a rescued window the active one when the active app would still cover it.
 - **Rescue off-screen windows**: every window that reaches even partly past the visible area (off the edge of the displays, under the menu bar, behind the Dock) is moved by the least amount that makes it entirely visible, onto the display holding most of it (the nearest display for a window on none, such as one left behind by an unplugged monitor). It is shrunk only if it is larger than that display. A window spanning two displays is left alone as long as every part of it is visible. With "Displays have separate Spaces" turned on (the macOS default), macOS draws a window on one display only, so a spanning window is moved onto one of them. A window that macOS draws nowhere, although its app reports a place on a display, is brought back too. The rescued windows come to the front; the focus moves to the frontmost of them only when the active app would still cover one.
-- **Tile windows**: one shot — the visible standard windows on the current display are tiled into a grid.
+- **Tile windows**: one shot — the visible standard windows on the current display are tiled into a grid. Three windows are one on the left and two on the right.
+- **Auto Tile**: keeps a display tiled in the same grid, switched on and off per display. The **Auto Tile** button on the left + right Command panel switches the display under the pointer; **Auto Tile…** in the menu bar menu lists all displays, with **All On** and **All Off**. The settings are kept when Midstile quits.
+  - A new window goes last; when a window closes, is minimized or goes into full screen, the others fill its space.
+  - Drag a window by its title bar onto another tile and the two change places. Drop it on another display with Auto Tile and it is put in at that tile.
+  - **Keep the notification area free** (per display) leaves a 370 pt strip along the right edge without tiles, where macOS shows notifications.
+  - A window that is moved or resized in another way goes back to its tile. That includes Left Half, Maximize and Gentle Arrange: on a display with Auto Tile they do not last. Full screen does.
+  - Windows that cannot be resized are left alone. A window that cannot be made as small as its tile keeps its smallest size and covers part of its neighbours.
+  - Midstile does not look at the windows on a timer: it waits for their apps to report a change, so it uses next to no CPU while nothing changes.
 - **Gentle arrange**: moves the windows on the current display to its corners and edges so that as much of every one as possible can be seen. Windows are moved, never resized. Two to four windows go to the corners nearest to them (two windows to opposite corners); when that leaves the middle of the display empty, they are pulled together and centred. From five windows on, the others are spread along the edges, wherever the title bars stay visible best. The lower a window is, the further in front it is, so that no window hides the title bar of one below it. When that changes the stacking, the lowest window becomes the active one.
 
 "The current display" is the display of the focused window, or the one under the mouse pointer when there is no focused window.
@@ -112,7 +121,6 @@ A release is the `VERSION` file on `main`: when it holds a version that has not 
 ## Not done yet / future
 
 - Configurable shortcuts and settings.
-- Resident (automatic) tiling that keeps re-tiling as windows open and close.
 - Localized menu titles for the Split View mode.
 
 ## License

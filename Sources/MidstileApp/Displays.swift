@@ -43,6 +43,24 @@ enum Displays {
         return number?.uint32Value
     }
 
+    /// Names a display in the settings. Its ID can change when it is
+    /// connected again or the Mac restarts; its UUID does not.
+    static func key(of screen: NSScreen) -> String {
+        guard let id = id(of: screen) else { return screen.localizedName }
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return "display-\(id)" }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+
+    /// The key of the display at a point in AX coordinates, or under the mouse
+    /// pointer when nil.
+    static func key(at point: CGPoint?) -> String? {
+        let screens = NSScreen.screens
+        let layout = layout(of: screens)
+        let index = point.map { ScreenLayout.screenIndex(for: CGRect(origin: $0, size: CGSize(width: 1, height: 1)), in: layout) }
+            ?? indexUnderMouse(in: layout)
+        return index.map { key(of: screens[$0]) }
+    }
+
     /// The display under the mouse pointer, for actions that have no window to
     /// go by.
     static func indexUnderMouse(in screens: [Screen]) -> Int? {

@@ -57,12 +57,21 @@ final class WindowManager {
     /// Serialises actions: a second shortcut pressed while a full-screen move
     /// is still waiting runs after it rather than interleaving with it.
     private var queue: Task<Void, Never>?
+    private var unfinished = 0
+
+    /// Whether an action is under way, or waiting for one that is.
+    var isBusy: Bool { unfinished > 0 }
+    /// Called when the last action is done.
+    var onIdle: (() -> Void)?
 
     func perform(_ command: WindowCommand, target: WindowTarget) {
         let previous = queue
+        unfinished += 1
         queue = Task { @MainActor in
             await previous?.value
             await self.run(command, target: target)
+            unfinished -= 1
+            if unfinished == 0 { onIdle?() }
         }
     }
 

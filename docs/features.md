@@ -90,7 +90,13 @@ it is larger than the display.
 
 ## Tile the windows, or spread them so you can see each one
 
-**Tile Windows** (⌃⌥T) puts the windows of the current display into a grid.
+**Tile Windows** (⌃⌥T) puts the windows of the current display into a grid. Three windows are one on the left and two
+on the right.
+
+**Auto Tile** keeps a display in that grid as windows open and close. Turn it on for the display under the pointer with
+the **Auto Tile** button of the Command panel, or for any display with **Auto Tile…** in the menu bar menu. Drag a
+window by its title bar onto another tile to make the two change places. **Keep the notification area free** leaves a
+strip along the right edge for macOS's notifications.
 
 **Gentle Arrange** (⌃⌥G) moves the windows to the corners and edges of the display without changing their size, so
 that as much of each window as possible can be seen. Two to four windows go to the corners nearest to them; with

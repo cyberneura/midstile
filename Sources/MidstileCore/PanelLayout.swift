@@ -5,6 +5,8 @@ public enum PanelItem: Hashable, Sendable {
     case action(WindowAction)
     case showDisplayNumbers
     case toggleDisplayMirroring
+    /// For the display under the pointer.
+    case toggleAutoTile
     case preventScreenSaver
     case preventScreenSaverForLimitedTime
     case allowScreenSaver
@@ -26,6 +28,7 @@ public enum PanelItem: Hashable, Sendable {
         case .action(.gentleArrange): return "Arrange"
         case .showDisplayNumbers: return "Numbers"
         case .toggleDisplayMirroring: return "Mirror"
+        case .toggleAutoTile: return "Auto Tile"
         case .preventScreenSaver: return "Prevent"
         case .preventScreenSaverForLimitedTime: return "For a Time…"
         case .allowScreenSaver: return "Allow"
@@ -38,6 +41,7 @@ public enum PanelItem: Hashable, Sendable {
         case .action(let action): return action.title
         case .showDisplayNumbers: return "Show Display Numbers"
         case .toggleDisplayMirroring: return "Mirror All Displays to Main"
+        case .toggleAutoTile: return "Auto Tile This Display"
         case .preventScreenSaver: return "Prevent Screen Saver"
         case .preventScreenSaverForLimitedTime: return "Prevent Screen Saver for a Limited Time…"
         case .allowScreenSaver: return "Allow Screen Saver"
@@ -50,7 +54,7 @@ public enum PanelItem: Hashable, Sendable {
         case .action(let action): return action.chordMenuKey
         case .showDisplayNumbers: return ChordMenuShortcut.showDisplayNumbersKey
         case .toggleDisplayMirroring: return ChordMenuShortcut.toggleDisplayMirroringKey
-        case .preventScreenSaver, .preventScreenSaverForLimitedTime, .allowScreenSaver: return nil
+        case .toggleAutoTile, .preventScreenSaver, .preventScreenSaverForLimitedTime, .allowScreenSaver: return nil
         }
     }
 
@@ -60,7 +64,7 @@ public enum PanelItem: Hashable, Sendable {
         switch self {
         case .action(.rescueOffscreenWindows): return false
         case .action: return true
-        case .showDisplayNumbers, .toggleDisplayMirroring,
+        case .showDisplayNumbers, .toggleDisplayMirroring, .toggleAutoTile,
              .preventScreenSaver, .preventScreenSaverForLimitedTime, .allowScreenSaver:
             return false
         }
@@ -116,7 +120,7 @@ public enum PanelLayout {
             ],
             [
                 PanelSection(title: "All Windows", content: .buttons([
-                    .action(.tileWindows), .action(.gentleArrange), .action(.rescueOffscreenWindows)
+                    .action(.tileWindows), .toggleAutoTile, .action(.gentleArrange), .action(.rescueOffscreenWindows)
                 ])),
                 screenSaverSection(session, now: now, timeZone: timeZone)
             ],

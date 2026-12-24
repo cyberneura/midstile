@@ -32,6 +32,8 @@ final class ActionPanel {
         var windowFound: Bool
         var rows: [[PanelSection]]
         var isMirroring: Bool
+        /// Whether the display under the pointer is tiled automatically.
+        var isAutoTiled: Bool
         var displays: [Display]
         /// The target window in AX coordinates, drawn on the display map.
         var windowFrame: CGRect?

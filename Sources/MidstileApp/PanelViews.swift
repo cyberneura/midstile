@@ -314,7 +314,8 @@ final class PanelContentView: NSView {
                 let button = PanelButton(
                     origin: CGPoint(x: x, y: top),
                     item: item,
-                    isOn: item == .toggleDisplayMirroring && content.isMirroring
+                    isOn: (item == .toggleDisplayMirroring && content.isMirroring)
+                        || (item == .toggleAutoTile && content.isAutoTiled)
                 )
                 button.isEnabled = content.windowFound || !item.needsWindow
                 button.onPress = { [weak self] in self?.onChoose?(.item(item)) }

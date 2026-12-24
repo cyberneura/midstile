@@ -116,6 +116,7 @@ final class PanelLayoutTests: XCTestCase {
         XCTAssertFalse(PanelItem.action(.rescueOffscreenWindows).needsWindow)
         XCTAssertFalse(PanelItem.showDisplayNumbers.needsWindow)
         XCTAssertFalse(PanelItem.toggleDisplayMirroring.needsWindow)
+        XCTAssertFalse(PanelItem.toggleAutoTile.needsWindow)
         XCTAssertFalse(PanelItem.preventScreenSaver.needsWindow)
         for action in WindowAction.allCases where action != .rescueOffscreenWindows {
             XCTAssertTrue(PanelItem.action(action).needsWindow, action.rawValue)
