@@ -45,6 +45,11 @@ enum PanelIcon {
             pen.window(21, 4, 15, 9)
             pen.window(4, 15, 15, 9)
             pen.window(21, 15, 15, 9)
+        case .toggleAutoTile:
+            pen.screen()
+            pen.window(4, 4, 15, 20)
+            pen.window(21, 4, 15, 9)
+            pen.window(21, 15, 15, 9)
         case .action(.gentleArrange):
             pen.screen()
             pen.window(5, 5, 14, 8)

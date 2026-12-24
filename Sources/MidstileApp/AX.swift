@@ -94,6 +94,29 @@ enum AX {
         elements(element, kAXChildrenAttribute as String)
     }
 
+    /// Several attributes in one round trip to the app, in the order asked;
+    /// one the element does not have is nil. nil when the app did not answer,
+    /// also if only for one of them.
+    static func attributes(_ element: AXUIElement, _ names: [String]) -> [CFTypeRef?]? {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values) == .success,
+              let values = values as [CFTypeRef]?, values.count == names.count
+        else { return nil }
+        var result: [CFTypeRef?] = []
+        for value in values {
+            // One that could not be read is an AXValue holding the error.
+            guard CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetType(value as! AXValue) == .axError else {
+                result.append(value)
+                continue
+            }
+            var error = AXError.failure
+            AXValueGetValue(value as! AXValue, .axError, &error)
+            guard error == .noValue || error == .attributeUnsupported else { return nil }
+            result.append(nil)
+        }
+        return result
+    }
+
     @discardableResult
     static func set(_ element: AXUIElement, _ name: String, _ value: CFTypeRef) -> Bool {
         AXUIElementSetAttributeValue(element, name as CFString, value) == .success
@@ -113,16 +136,47 @@ struct AXWindow {
 
     var frame: CGRect? {
         guard let positionValue = AX.attribute(element, kAXPositionAttribute as String),
-              let sizeValue = AX.attribute(element, kAXSizeAttribute as String),
-              CFGetTypeID(positionValue) == AXValueGetTypeID(),
-              CFGetTypeID(sizeValue) == AXValueGetTypeID()
+              let sizeValue = AX.attribute(element, kAXSizeAttribute as String)
         else { return nil }
+        return Self.frame(position: positionValue, size: sizeValue)
+    }
+
+    private static func frame(position positionValue: CFTypeRef, size sizeValue: CFTypeRef) -> CGRect? {
+        guard CFGetTypeID(positionValue) == AXValueGetTypeID(), CFGetTypeID(sizeValue) == AXValueGetTypeID() else { return nil }
         var position = CGPoint.zero
         var size = CGSize.zero
         guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &position),
               AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
         else { return nil }
         return CGRect(origin: position, size: size)
+    }
+
+    struct State {
+        var frame: CGRect
+        /// Standard, and neither minimized nor full screen.
+        var isTileable: Bool
+    }
+
+    /// What tiling has to know, read at once. nil when it cannot be read.
+    func state() -> State? {
+        guard let values = AX.attributes(element, [
+            kAXPositionAttribute as String, kAXSizeAttribute as String, kAXSubroleAttribute as String,
+            kAXMinimizedAttribute as String, Self.fullScreenAttribute
+        ]), let position = values[0], let size = values[1], let frame = Self.frame(position: position, size: size)
+        else { return nil }
+        let isStandard = values[2] as? String == (kAXStandardWindowSubrole as String)
+        let isAway = [values[3], values[4]].contains { ($0 as? NSNumber)?.boolValue == true }
+        return State(frame: frame, isTileable: isStandard && !isAway && frame.width > 0 && frame.height > 0)
+    }
+
+    /// nil when the app did not answer.
+    var isResizable: Bool? {
+        var settable: DarwinBoolean = false
+        switch AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable) {
+        case .success: return settable.boolValue
+        case .noValue, .attributeUnsupported: return false
+        default: return nil
+        }
     }
 
     /// Moves and resizes the window. The size is set before and after the
@@ -215,6 +269,20 @@ struct AXWindow {
 
     static func windows(pid: pid_t) -> [AXWindow] {
         AX.elements(AX.application(pid), kAXWindowsAttribute as String).map { AXWindow(element: $0, pid: pid) }
+    }
+
+    /// Like `windows(pid:)`, but nil when the app did not answer.
+    static func windowsIfAnswered(pid: pid_t) -> [AXWindow]? {
+        let app = AX.application(pid)
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) {
+        case .success:
+            return (value as? [AXUIElement])?.map { AXWindow(element: AX.withTimeout($0), pid: pid) }
+        case .noValue, .attributeUnsupported:
+            return []
+        default:
+            return nil
+        }
     }
 
     /// Standard, unminimized windows of every visible regular app other than

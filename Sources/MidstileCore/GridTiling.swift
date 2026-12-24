@@ -1,6 +1,7 @@
 import CoreGraphics
 
-/// One-shot tiling of windows into a grid that fills a display.
+/// Tiling of windows into a grid that fills an area, used by Tile Windows and
+/// by Auto Tile.
 public enum GridTiling {
     /// Columns and rows for `count` windows: as square as possible, with at
     /// least as many columns as rows since displays are wider than tall.
@@ -14,7 +15,10 @@ public enum GridTiling {
 
     /// The cells, row by row from the top. When the windows do not fill the
     /// last row, the cells in it are widened so the row still spans the area.
+    /// Three windows are one on the left and two on the right instead: a row
+    /// of two over a full-width one makes all three low and wide.
     public static func frames(count: Int, in area: CGRect, gap: CGFloat = 0) -> [CGRect] {
+        if count == 3 { return oneBesideTwo(in: area, gap: gap) }
         let (columns, rows) = grid(count: count)
         guard columns > 0, rows > 0 else { return [] }
         var result: [CGRect] = []
@@ -25,16 +29,31 @@ public enum GridTiling {
             let y = area.minY + CGFloat(row) * (rowHeight + gap)
             for column in 0..<itemsInRow {
                 let x = area.minX + CGFloat(column) * (cellWidth + gap)
-                // Edges are floored and the far edge recomputed from the next
-                // cell, so rounding never opens a gap or makes cells overlap.
-                let left = x.rounded(.down)
-                let right = (x + cellWidth).rounded(.down)
-                let top = y.rounded(.down)
-                let bottom = (y + rowHeight).rounded(.down)
-                result.append(CGRect(x: left, y: top, width: right - left, height: bottom - top))
+                result.append(cell(x: x, y: y, width: cellWidth, height: rowHeight))
             }
         }
         return result
+    }
+
+    private static func oneBesideTwo(in area: CGRect, gap: CGFloat) -> [CGRect] {
+        let width = (area.width - gap) / 2
+        let height = (area.height - gap) / 2
+        let right = area.minX + width + gap
+        return [
+            cell(x: area.minX, y: area.minY, width: width, height: area.height),
+            cell(x: right, y: area.minY, width: width, height: height),
+            cell(x: right, y: area.minY + height + gap, width: width, height: height)
+        ]
+    }
+
+    /// Edges are floored and the far edge recomputed from the next cell, so
+    /// rounding never opens a gap or makes cells overlap.
+    private static func cell(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
+        let left = x.rounded(.down)
+        let right = (x + width).rounded(.down)
+        let top = y.rounded(.down)
+        let bottom = (y + height).rounded(.down)
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 
     /// The cell for each window, in the order the windows were given. Windows
@@ -43,7 +62,17 @@ public enum GridTiling {
     /// grid allows and running it twice changes nothing.
     public static func tile(_ windows: [CGRect], in area: CGRect, gap: CGFloat = 0) -> [CGRect] {
         let cells = frames(count: windows.count, in: area, gap: gap)
-        let order = windows.indices.sorted { a, b in
+        let order = readingOrder(of: windows)
+        var result = Array(repeating: CGRect.zero, count: windows.count)
+        for (cellIndex, windowIndex) in order.enumerated() {
+            result[windowIndex] = cells[cellIndex]
+        }
+        return result
+    }
+
+    /// Indices from top to bottom, then left to right.
+    static func readingOrder(of windows: [CGRect]) -> [Int] {
+        windows.indices.sorted { a, b in
             let ya = windows[a].minY.rounded()
             let yb = windows[b].minY.rounded()
             if ya != yb { return ya < yb }
@@ -52,10 +81,5 @@ public enum GridTiling {
             if xa != xb { return xa < xb }
             return a < b
         }
-        var result = Array(repeating: CGRect.zero, count: windows.count)
-        for (cellIndex, windowIndex) in order.enumerated() {
-            result[windowIndex] = cells[cellIndex]
-        }
-        return result
     }
 }

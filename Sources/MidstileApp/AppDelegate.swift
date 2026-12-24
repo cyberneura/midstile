@@ -10,6 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case preventScreenSaver
         case preventScreenSaverForLimitedTime
         case allowScreenSaver
+        /// The display by its settings key.
+        case toggleAutoTile(String)
+        case setAutoTile(String, AutoTileSettings.Mode)
+        case showAutoTileSettings
     }
 
     /// Captured before the panel opens: the panel covers the window it is
@@ -17,10 +21,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private struct ChordSession {
         let target: WindowTarget
         let displays: [Displays.Numbered]
+        /// The settings key of the display under the pointer.
+        let displayKey: String?
     }
 
     private var statusItem: NSStatusItem?
     private let windowManager = WindowManager()
+    private lazy var autoTile = AutoTile(windowManager: windowManager)
+    private lazy var autoTileWindow = AutoTileWindow(autoTile: autoTile)
     private let hotKeys = HotKeyCenter()
     private let chordKeyboard = ChordKeyboard()
     private let displayNumbers = DisplayNumbers()
@@ -56,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let item = self.screenSaverItem { self.updateScreenSaverItem(item) }
         }
         trackFrontmostApp()
+        autoTile.onChange = { [weak self] in self?.autoTileWindow.reload() }
+        autoTile.refresh()
 
         hotKeys.onPress = { [weak self] action in
             MainActor.assumeIsolated {
@@ -84,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displayNumbers.hide()
         // Its display map no longer shows the displays there are.
         finishChord(choosing: nil)
+        autoTile.displaysChanged()
     }
 
     // MARK: - Target app
@@ -208,6 +219,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             item.keyEquivalentModifierMask = Self.modifierFlags(hotKey.modifiers)
             menu.addItem(item)
+            if action == .tileWindows {
+                let settings = commandItem(title: "Auto Tile…", command: .showAutoTileSettings, key: "")
+                settings.state = autoTile.isAnyDisplayOn ? .on : .off
+                menu.addItem(settings)
+            }
         }
     }
 
@@ -320,6 +336,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             timeLimitWindow.show()
         case .allowScreenSaver:
             screenSaverBlocker.stop()
+        case .toggleAutoTile(let key):
+            autoTile.update { $0[key].isOn.toggle() }
+        case .setAutoTile(let key, let mode):
+            autoTile.update { $0[key].mode = mode }
+        case .showAutoTileSettings:
+            autoTileWindow.show()
         }
     }
 
@@ -351,7 +373,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func waitForTrust() {
         trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
-                guard let self, AX.isTrusted(prompt: false), self.installChordKeyboard() else { return }
+                guard let self, AX.isTrusted(prompt: false) else { return }
+                if !self.autoTile.isRunning { self.autoTile.refresh() }
+                guard self.installChordKeyboard() else { return }
                 timer.invalidate()
                 self.trustTimer = nil
             }
@@ -388,7 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .nothing: target = .focusedWindow(pid: frontmost)
         case .unresolved(let pid): target = .unresolved(pid: pid)
         }
-        let session = ChordSession(target: target, displays: displays)
+        let session = ChordSession(target: target, displays: displays, displayKey: Displays.key(at: pointer))
         chordSession = session
         // A key pressed while the window was looked up chooses right away,
         // without the panel. Asked again after the content is made, which
@@ -427,6 +451,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             windowFound: windowFound,
             rows: PanelLayout.rows(screenSaver: screenSaverBlocker.session, canMirror: online.count > 1, now: Date()),
             isMirroring: DisplayMirroring.isMirroring(online),
+            autoTile: session.displays.first { Displays.key(of: $0.screen) == session.displayKey }
+                .map { ($0.number, autoTile.settings[Displays.key(of: $0.screen)].mode) },
             displays: session.displays.compactMap { display in
                 display.id.map {
                     ActionPanel.Display(number: display.number, name: display.screen.localizedName, id: $0, frame: display.frame)
@@ -446,7 +472,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         actionPanel.close()
         let pendingShortcut = chordKeyboard.finishMenu()
         if let choice {
-            run(command(for: choice), target: session.target)
+            if let command = command(for: choice, displayKey: session.displayKey) {
+                run(command, target: session.target)
+            }
             return
         }
         guard let pendingShortcut else { return }
@@ -466,12 +494,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func command(for choice: ActionPanel.Choice) -> MenuCommand {
+    private func command(for choice: ActionPanel.Choice, displayKey: String?) -> MenuCommand? {
         switch choice {
         case .display(let id): return .window(.moveToDisplay(id))
         case .item(.action(let action)): return .window(.action(action))
         case .item(.showDisplayNumbers): return .showDisplayNumbers
         case .item(.toggleDisplayMirroring): return .toggleDisplayMirroring
+        case .autoTile(let mode): return displayKey.map { .setAutoTile($0, mode) }
+        case .item(.toggleAutoTile): return displayKey.map(MenuCommand.toggleAutoTile)
         case .item(.preventScreenSaver): return .preventScreenSaver
         case .item(.preventScreenSaverForLimitedTime): return .preventScreenSaverForLimitedTime
         case .item(.allowScreenSaver): return .allowScreenSaver
