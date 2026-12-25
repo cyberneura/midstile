@@ -8,10 +8,13 @@ import MidstileCore
 class PanelControl: NSView {
     var onPress: (() -> Void)?
 
-    /// Called when the mouse button is held down on the control, instead of
-    /// `onPress`.
-    var onHold: (() -> Void)?
+    /// Opens the control's menu: called instead of `onPress` when the mouse
+    /// button is held down, or clicked in the corner with the menu's mark.
+    var onMenu: (() -> Void)?
     private static let holdTime: TimeInterval = 0.4
+    /// The clickable corner is larger than the mark in it.
+    private static let menuCornerSize: CGFloat = 26
+    private var beganInMenuCorner = false
     private var holdTimer: Timer?
 
     var isEnabled = true {
@@ -58,7 +61,8 @@ class PanelControl: NSView {
 
     override func mouseDown(with event: NSEvent) {
         isPressed = isEnabled && isArmed
-        guard isPressed, onHold != nil else { return }
+        beganInMenuCorner = isInMenuCorner(event)
+        guard isPressed, onMenu != nil else { return }
         // A timer and not the main queue: a menu opened from a block of the
         // queue would keep the queue's other blocks waiting.
         holdTimer = Timer.scheduledTimer(withTimeInterval: Self.holdTime, repeats: false) { [weak self] _ in
@@ -66,9 +70,15 @@ class PanelControl: NSView {
                 // The button can be up already, with its event still to come.
                 guard let self, self.isPressed, NSEvent.pressedMouseButtons & 1 != 0 else { return }
                 self.isPressed = false
-                self.onHold?()
+                self.onMenu?()
             }
         }
+    }
+
+    private func isInMenuCorner(_ event: NSEvent) -> Bool {
+        let point = convert(event.locationInWindow, from: nil)
+        return onMenu != nil && bounds.contains(point)
+            && point.x >= bounds.maxX - Self.menuCornerSize && point.y >= bounds.maxY - Self.menuCornerSize
     }
 
     private func stopHoldTimer() {
@@ -78,7 +88,7 @@ class PanelControl: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         // Not after a hold, whose menu has taken over.
-        guard isEnabled, onHold == nil || isPressed else { return }
+        guard isEnabled, onMenu == nil || isPressed else { return }
         isPressed = bounds.contains(convert(event.locationInWindow, from: nil))
         if !isPressed { stopHoldTimer() }
     }
@@ -89,7 +99,11 @@ class PanelControl: NSView {
         isArmed = true
         guard isPressed else { return }
         isPressed = false
-        onPress?()
+        if beganInMenuCorner, isInMenuCorner(event) {
+            onMenu?()
+        } else {
+            onPress?()
+        }
     }
 
     override func isAccessibilityElement() -> Bool { true }
@@ -142,7 +156,7 @@ final class PanelButton: PanelControl {
             .paragraphStyle: centered
         ]).draw(in: CGRect(x: 4, y: 50, width: bounds.width - 8, height: 16))
 
-        if onHold != nil {
+        if onMenu != nil {
             // The usual mark of a button with more behind it.
             let corner = NSBezierPath()
             corner.move(to: CGPoint(x: bounds.width - 8, y: bounds.height - 14))
@@ -360,8 +374,8 @@ final class PanelContentView: NSView {
                 button.isEnabled = content.windowFound || !item.needsWindow
                 button.onPress = { [weak self] in self?.onChoose?(.item(item)) }
                 if item == .toggleAutoTile, let autoTile = content.autoTile {
-                    button.toolTip = "\(item.title) (hold for options)"
-                    button.onHold = { [weak self, weak button] in
+                    button.toolTip = "\(item.title) (hold, or click the corner, for options)"
+                    button.onMenu = { [weak self, weak button] in
                         guard let self, let button else { return }
                         self.showAutoTileMenu(under: button, displayNumber: autoTile.displayNumber, mode: autoTile.mode)
                     }

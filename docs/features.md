@@ -94,7 +94,7 @@ it is larger than the display.
 on the right.
 
 **Auto Tile** keeps a display in that grid as windows open and close. Turn it on for the display under the pointer with
-the **Auto Tile** button of the Command panel (hold it down to keep the notification area free as well), or for any display with **Auto Tile…** in the menu bar menu. Drag a
+the **Auto Tile** button of the Command panel (hold it down, or click its corner, to keep the notification area free as well), or for any display with **Auto Tile…** in the menu bar menu. Drag a
 window by its title bar onto another tile to make the two change places. **Keep the notification area free** leaves a
 strip along the right edge for macOS's notifications.
 
