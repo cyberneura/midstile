@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let hotKeys = HotKeyCenter()
     private let chordKeyboard = ChordKeyboard()
     private let displayNumbers = DisplayNumbers()
+    private let toast = Toast()
     private let screenSaverBlocker = ScreenSaverBlocker()
     private lazy var timeLimitWindow = TimeLimitWindow { [weak self] end in
         self?.screenSaverBlocker.start(.until(end))
@@ -92,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         displayNumbers.hide()
+        toast.hide()
         // Its display map no longer shows the displays there are.
         finishChord(choosing: nil)
         autoTile.displaysChanged()
@@ -338,11 +340,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             screenSaverBlocker.stop()
         case .toggleAutoTile(let key):
             autoTile.update { $0[key].isOn.toggle() }
+            showAutoTileToast(for: key)
         case .setAutoTile(let key, let mode):
             autoTile.update { $0[key].mode = mode }
+            showAutoTileToast(for: key)
         case .showAutoTileSettings:
             autoTileWindow.show()
         }
+    }
+
+    /// The panel closes with the choice, and with few windows on the display
+    /// nothing else may be seen to change.
+    private func showAutoTileToast(for key: String) {
+        guard let screen = NSScreen.screens.first(where: { Displays.key(of: $0) == key }) else { return }
+        toast.show("Auto Tile: \(autoTile.settings[key].mode.title)", on: screen)
     }
 
     @objc private func openAccessibilitySettings() {
