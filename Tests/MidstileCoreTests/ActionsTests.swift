@@ -28,7 +28,7 @@ final class ActionsTests: XCTestCase {
     }
 
     func testChordMenuKeysAreDistinctAndDoNotOverlapDisplayNumbers() {
-        let keys = WindowAction.allCases.map(\.chordMenuKey) + [ChordMenuShortcut.showDisplayNumbersKey, ChordMenuShortcut.toggleDisplayMirroringKey]
+        let keys = WindowAction.allCases.map(\.chordMenuKey) + [ChordMenuShortcut.showDisplayNumbersKey, ChordMenuShortcut.toggleDisplayMirroringKey, ChordMenuShortcut.toggleNotificationsKey]
         XCTAssertEqual(Set(keys).count, keys.count)
         for action in WindowAction.allCases {
             XCTAssertEqual(ChordMenuShortcut(key: action.chordMenuKey, flags: 0), .action(action))

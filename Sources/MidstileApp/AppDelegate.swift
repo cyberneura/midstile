@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case preventScreenSaver
         case preventScreenSaverForLimitedTime
         case allowScreenSaver
+        case hideNotifications
+        case showNotifications
         /// The display by its settings key.
         case toggleAutoTile(String)
         case setAutoTile(String, AutoTileSettings.Mode)
@@ -23,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let displays: [Displays.Numbered]
         /// The settings key of the display under the pointer.
         let displayKey: String?
+        /// What the panel offers, so the key does the same as its button.
+        let notificationsHidden: Bool
     }
 
     private var statusItem: NSStatusItem?
@@ -34,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let displayNumbers = DisplayNumbers()
     private let toast = Toast()
     private let screenSaverBlocker = ScreenSaverBlocker()
+    private let notificationHider = NotificationHider()
     private lazy var timeLimitWindow = TimeLimitWindow { [weak self] end in
         self?.screenSaverBlocker.start(.until(end))
     }
@@ -81,13 +86,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Prompts on first launch. The ⌘+⌘ monitor only receives key events
         // once access is granted, so it is installed when it is.
-        if !AX.isTrusted(prompt: true) || !installChordKeyboard() {
+        let isTrusted = AX.isTrusted(prompt: true)
+        // Left hidden by a run that ended without bringing them back.
+        if isTrusted { notificationHider.show() }
+        if !isTrusted || !installChordKeyboard() {
             waitForTrust()
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         chordKeyboard.stop()
+        notificationHider.showBeforeQuitting()
         displayNumbers.hide()
     }
 
@@ -163,6 +172,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addActionItems(to: menu)
         addDisplayItems(to: menu, displays: Displays.numbered())
         addScreenSaverItem(to: menu)
+        let isHidden = notificationHider.isHidden
+        let notifications: PanelItem = isHidden ? .showNotifications : .hideNotifications
+        menu.addItem(commandItem(title: notifications.title, command: isHidden ? .showNotifications : .hideNotifications, key: ""))
         menu.addItem(.separator())
 
         let trusted = AX.isTrusted(prompt: false)
@@ -338,6 +350,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             timeLimitWindow.show()
         case .allowScreenSaver:
             screenSaverBlocker.stop()
+        case .hideNotifications:
+            hideNotifications()
+        case .showNotifications:
+            notificationHider.show()
         case .toggleAutoTile(let key):
             autoTile.update { $0[key].isOn.toggle() }
             showAutoTileToast(for: key)
@@ -347,6 +363,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .showAutoTileSettings:
             autoTileWindow.show()
         }
+    }
+
+    private func hideNotifications() {
+        let message: String
+        switch notificationHider.hide() {
+        case .hidden: return
+        case .nothingToHide: message = "No Notifications to Hide"
+        case .failed: message = "Notifications Could Not Be Hidden"
+        }
+        if let screen = NSScreen.main { toast.show(message, on: screen) }
     }
 
     /// The panel closes with the choice, and with few windows on the display
@@ -386,6 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated {
                 guard let self, AX.isTrusted(prompt: false) else { return }
                 if !self.autoTile.isRunning { self.autoTile.refresh() }
+                if !self.notificationHider.isHidden { self.notificationHider.show() }
                 guard self.installChordKeyboard() else { return }
                 timer.invalidate()
                 self.trustTimer = nil
@@ -423,7 +450,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .nothing: target = .focusedWindow(pid: frontmost)
         case .unresolved(let pid): target = .unresolved(pid: pid)
         }
-        let session = ChordSession(target: target, displays: displays, displayKey: Displays.key(at: pointer))
+        let session = ChordSession(
+            target: target,
+            displays: displays,
+            displayKey: Displays.key(at: pointer),
+            notificationsHidden: notificationHider.isHidden
+        )
         chordSession = session
         // A key pressed while the window was looked up chooses right away,
         // without the panel. Asked again after the content is made, which
@@ -460,7 +492,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             appName: app?.localizedName,
             appIcon: app?.icon,
             windowFound: windowFound,
-            rows: PanelLayout.rows(screenSaver: screenSaverBlocker.session, canMirror: online.count > 1, now: Date()),
+            rows: PanelLayout.rows(screenSaver: screenSaverBlocker.session, canMirror: online.count > 1, notificationsHidden: session.notificationsHidden, now: Date()),
             isMirroring: DisplayMirroring.isMirroring(online),
             autoTile: session.displays.first { Displays.key(of: $0.screen) == session.displayKey }
                 .map { ($0.number, autoTile.settings[Displays.key(of: $0.screen)].mode) },
@@ -502,6 +534,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             run(.showDisplayNumbers, target: session.target)
         case .toggleDisplayMirroring:
             run(.toggleDisplayMirroring, target: session.target)
+        case .toggleNotifications:
+            run(session.notificationsHidden ? .showNotifications : .hideNotifications, target: session.target)
         }
     }
 
@@ -516,6 +550,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .item(.preventScreenSaver): return .preventScreenSaver
         case .item(.preventScreenSaverForLimitedTime): return .preventScreenSaverForLimitedTime
         case .item(.allowScreenSaver): return .allowScreenSaver
+        case .item(.hideNotifications): return .hideNotifications
+        case .item(.showNotifications): return .showNotifications
         }
     }
 }
