@@ -10,6 +10,8 @@ public enum PanelItem: Hashable, Sendable {
     case preventScreenSaver
     case preventScreenSaverForLimitedTime
     case allowScreenSaver
+    case hideNotifications
+    case showNotifications
 
     /// The text under the icon. It has one line of a button's width, so it
     /// is shorter than `title`.
@@ -32,6 +34,8 @@ public enum PanelItem: Hashable, Sendable {
         case .preventScreenSaver: return "Prevent"
         case .preventScreenSaverForLimitedTime: return "For a Time…"
         case .allowScreenSaver: return "Allow"
+        case .hideNotifications: return "Hide"
+        case .showNotifications: return "Show"
         }
     }
 
@@ -45,6 +49,8 @@ public enum PanelItem: Hashable, Sendable {
         case .preventScreenSaver: return "Prevent Screen Saver"
         case .preventScreenSaverForLimitedTime: return "Prevent Screen Saver for a Limited Time…"
         case .allowScreenSaver: return "Allow Screen Saver"
+        case .hideNotifications: return "Hide Notifications"
+        case .showNotifications: return "Show Notifications"
         }
     }
 
@@ -54,6 +60,7 @@ public enum PanelItem: Hashable, Sendable {
         case .action(let action): return action.chordMenuKey
         case .showDisplayNumbers: return ChordMenuShortcut.showDisplayNumbersKey
         case .toggleDisplayMirroring: return ChordMenuShortcut.toggleDisplayMirroringKey
+        case .hideNotifications, .showNotifications: return ChordMenuShortcut.toggleNotificationsKey
         case .toggleAutoTile, .preventScreenSaver, .preventScreenSaverForLimitedTime, .allowScreenSaver: return nil
         }
     }
@@ -65,7 +72,8 @@ public enum PanelItem: Hashable, Sendable {
         case .action(.rescueOffscreenWindows): return false
         case .action: return true
         case .showDisplayNumbers, .toggleDisplayMirroring, .toggleAutoTile,
-             .preventScreenSaver, .preventScreenSaverForLimitedTime, .allowScreenSaver:
+             .preventScreenSaver, .preventScreenSaverForLimitedTime, .allowScreenSaver,
+             .hideNotifications, .showNotifications:
             return false
         }
     }
@@ -97,13 +105,14 @@ public enum PanelLayout {
     public static let rightColumnButtons = 2
 
     /// The panel's rows from top to bottom, each with its left and its right
-    /// section. Previous and Next Display have no button: the display map
+    /// section; the last has only a left one. Previous and Next Display have no button: the display map
     /// does their job, and their keys still work.
     ///
     /// - Parameter canMirror: false with a single display.
     public static func rows(
         screenSaver session: ScreenSaverPrevention.Session?,
         canMirror: Bool,
+        notificationsHidden: Bool,
         now: Date,
         timeZone: TimeZone = .current
     ) -> [[PanelSection]] {
@@ -127,8 +136,20 @@ public enum PanelLayout {
             [
                 PanelSection(title: "Move to Display", content: .displayMap),
                 PanelSection(title: "Displays", content: .buttons(displayItems))
-            ]
+            ],
+            [notificationSection(isHidden: notificationsHidden)]
         ]
+    }
+
+    private static func notificationSection(isHidden: Bool) -> PanelSection {
+        guard isHidden else {
+            return PanelSection(title: "Notifications", content: .buttons([.hideNotifications]))
+        }
+        return PanelSection(
+            title: "Notifications Hidden",
+            content: .buttons([.showNotifications]),
+            note: "Until you show them or a new one arrives"
+        )
     }
 
     private static func screenSaverSection(

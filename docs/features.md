@@ -13,6 +13,7 @@ another display. This page shows what you can do with it.
 - [Bring back windows that are off the screen](#bring-back-windows-that-are-off-the-screen)
 - [Tile the windows, or spread them so you can see each one](#tile-the-windows-or-spread-them-so-you-can-see-each-one)
 - [Keep the screen awake for a set time](#keep-the-screen-awake-for-a-set-time)
+- [Hide notifications for now](#hide-notifications-for-now)
 - [Mirror every display while you share your screen](#mirror-every-display-while-you-share-your-screen)
 - [Update from the menu](#update-from-the-menu)
 
@@ -34,8 +35,8 @@ opens around the mouse pointer. From there you can quickly:
   turn it off, so the Mac does not lock itself for being idle. For a Time… opens a window where you choose how long,
   or until when.
 
-The actions are buttons with a picture of what they do, in groups: Window, Split View, All Windows, Screen Saver and
-Displays. Click a button, press the key shown in its corner, or move with the arrow keys and press Return.
+The actions are buttons with a picture of what they do, in groups: Window, Split View, All Windows, Screen Saver,
+Displays and Notifications. Click a button, press the key shown in its corner, or move with the arrow keys and press Return.
 
 The action works on the window under the pointer, not only on the front window. The first line of the panel names
 its app, so you can see which window will move. The panel opens only after the Accessibility permission is given.
@@ -115,6 +116,15 @@ battery. Closing the lid still puts it to sleep.
 
 While it is on, the menu bar icon has a lightning bolt, and the menu shows the end and the time left. **Allow Screen
 Saver** turns it off. Quitting Midstile turns it off too.
+
+## Hide notifications for now
+
+**Hide** under Notifications in the Command panel (H), or **Hide Notifications** in the menu bar menu, takes the
+notifications on the screen out of sight. They are not closed or marked as read. **Show** brings back those that stay
+until you answer them; the ones that go away by themselves do so as usual meanwhile.
+
+The hidden ones also come back when a new notification arrives, so that you do not miss it, when you open
+Notification Center, and when Midstile quits.
 
 ## Mirror every display while you share your screen
 

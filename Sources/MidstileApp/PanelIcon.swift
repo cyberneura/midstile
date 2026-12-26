@@ -79,6 +79,17 @@ enum PanelIcon {
         case .allowScreenSaver:
             pen.polygon(Pen.bolt, leavingOut: [(7, 6.5), (10.5, 2.5), (33, 21.5), (29.5, 25.5)])
             pen.line([(9, 5), (31, 23)])
+        case .hideNotifications:
+            // A notification leaving over the display's right edge.
+            pen.screen(0, 0, 30, 28)
+            pen.window(23, 5, 17, 8, alpha: Pen.faint)
+            pen.line([(8, 19), (21, 19)])
+            pen.line([(17, 15), (21, 19), (17, 23)])
+        case .showNotifications:
+            pen.screen(0, 0, 30, 28)
+            pen.window(10, 5, 16, 8)
+            pen.line([(8, 19), (21, 19)])
+            pen.line([(12, 15), (8, 19), (12, 23)])
         }
     }
 
