@@ -29,11 +29,13 @@ enum WindowTarget {
 
 enum WindowCommand {
     case action(WindowAction)
+    case avoidingNotifications(NotificationAvoidingAction)
     case moveToDisplay(CGDirectDisplayID)
 
     var logName: String {
         switch self {
         case .action(let action): return action.rawValue
+        case .avoidingNotifications(let action): return "\(action) avoiding notifications"
         case .moveToDisplay: return "moveToDisplay"
         }
     }
@@ -89,6 +91,8 @@ final class WindowManager {
             await place(.rightHalf, target: target)
         case .action(.maximize):
             await place(.maximize, target: target)
+        case .avoidingNotifications(.maximize):
+            await place(.maximize, target: target, avoidingNotifications: true)
         case .action(.toggleFullScreen):
             toggleFullScreen(target: target)
         case .action(.splitViewLeft):
@@ -105,6 +109,8 @@ final class WindowManager {
             await rescueOffscreenWindows()
         case .action(.tileWindows):
             await arrangeCurrentDisplay(target: target, tile: true)
+        case .avoidingNotifications(.tileWindows):
+            await arrangeCurrentDisplay(target: target, tile: true, avoidingNotifications: true)
         case .action(.gentleArrange):
             await arrangeCurrentDisplay(target: target, tile: false)
         }
@@ -121,7 +127,7 @@ final class WindowManager {
         return window
     }
 
-    private func place(_ placement: Placement, target: WindowTarget) async {
+    private func place(_ placement: Placement, target: WindowTarget, avoidingNotifications: Bool = false) async {
         guard let window = resolveWindow(target) else { return }
         // A full-screen window cannot be resized; leave full screen first.
         if window.isFullScreen {
@@ -131,7 +137,10 @@ final class WindowManager {
         guard let frame = window.frame,
               let index = ScreenLayout.screenIndex(for: frame, in: screens)
         else { return }
-        window.setFrame(placement.frame(in: screens[index].visibleFrame))
+        let visibleFrame = screens[index].visibleFrame
+        window.setFrame(placement.frame(
+            in: avoidingNotifications ? NotificationStrip.areaBeside(in: visibleFrame) : visibleFrame
+        ))
     }
 
     private func toggleFullScreen(target: WindowTarget) {
@@ -369,7 +378,7 @@ final class WindowManager {
     /// the mouse when it has no window: for a window picked under the pointer
     /// (or one that could not be identified) the pointer may have moved to
     /// another display since the panel opened.
-    private func arrangeCurrentDisplay(target: WindowTarget, tile: Bool) async {
+    private func arrangeCurrentDisplay(target: WindowTarget, tile: Bool, avoidingNotifications: Bool = false) async {
         let screens = Displays.current()
         let frame = target.window?.frame
         let index: Int?
@@ -385,6 +394,7 @@ final class WindowManager {
             return
         }
         let visibleFrame = screens[index].visibleFrame
+        let area = avoidingNotifications ? NotificationStrip.areaBeside(in: visibleFrame) : visibleFrame
         let windows = AXWindow.allStandardWindows().filter { entry in
             !entry.window.isFullScreen && ScreenLayout.screenIndex(for: entry.frame, in: screens) == index
         }
@@ -394,11 +404,11 @@ final class WindowManager {
         }
         let frames = windows.map(\.frame)
         if tile {
-            for (entry, target) in zip(windows, GridTiling.tile(frames, in: visibleFrame)) where entry.frame != target {
+            for (entry, target) in zip(windows, GridTiling.tile(frames, in: area)) where entry.frame != target {
                 entry.window.setFrame(target)
             }
         } else {
-            let targets = GentleArrange.arrange(frames, in: visibleFrame)
+            let targets = GentleArrange.arrange(frames, in: area)
             var refused = 0
             for (entry, target) in zip(windows, targets) where entry.frame != target {
                 if !entry.window.setPosition(target.origin) { refused += 1 }

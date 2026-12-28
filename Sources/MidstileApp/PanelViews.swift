@@ -15,6 +15,9 @@ class PanelControl: NSView {
     /// The clickable corner is larger than the mark in it.
     private static let menuCornerSize: CGFloat = 26
     private var beganInMenuCorner = false
+    /// From a press that counts until the button is let go or a hold opens
+    /// the menu, also while the pointer is dragged off the control.
+    private var isTracking = false
     private var holdTimer: Timer?
 
     var isEnabled = true {
@@ -60,7 +63,8 @@ class PanelControl: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        isPressed = isEnabled && isArmed
+        isTracking = isEnabled && isArmed
+        isPressed = isTracking
         beganInMenuCorner = isInMenuCorner(event)
         guard isPressed, onMenu != nil else { return }
         // A timer and not the main queue: a menu opened from a block of the
@@ -69,6 +73,7 @@ class PanelControl: NSView {
             MainActor.assumeIsolated {
                 // The button can be up already, with its event still to come.
                 guard let self, self.isPressed, NSEvent.pressedMouseButtons & 1 != 0 else { return }
+                self.isTracking = false
                 self.isPressed = false
                 self.onMenu?()
             }
@@ -87,14 +92,14 @@ class PanelControl: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        // Not after a hold, whose menu has taken over.
-        guard isEnabled, onMenu == nil || isPressed else { return }
+        guard isTracking else { return }
         isPressed = bounds.contains(convert(event.locationInWindow, from: nil))
         if !isPressed { stopHoldTimer() }
     }
 
     override func mouseUp(with event: NSEvent) {
         stopHoldTimer()
+        isTracking = false
         // A second click on the same spot is meant.
         isArmed = true
         guard isPressed else { return }
@@ -279,7 +284,7 @@ final class PanelContentView: NSView {
     }
 
     var onChoose: ((ActionPanel.Choice) -> Void)?
-    /// A click outside the panel closed the Auto Tile menu.
+    /// A click outside the panel closed a button's menu.
     var onClickOutside: (() -> Void)?
 
     /// The buttons of each of the panel's rows in reading order, which is
@@ -288,7 +293,7 @@ final class PanelContentView: NSView {
     private weak var highlighted: PanelControl?
     private weak var unarmed: PanelControl?
     private var openMenu: NSMenu?
-    private var chosenMode: AutoTileSettings.Mode?
+    private var menuChoice: ActionPanel.Choice?
 
     init(content: ActionPanel.Content) {
         super.init(frame: .zero)
@@ -373,11 +378,11 @@ final class PanelContentView: NSView {
                 )
                 button.isEnabled = content.windowFound || !item.needsWindow
                 button.onPress = { [weak self] in self?.onChoose?(.item(item)) }
-                if item == .toggleAutoTile, let autoTile = content.autoTile {
-                    button.toolTip = "\(item.title) (hold, or click the corner, for options)"
+                if let menu = menu(for: item, content: content) {
+                    button.toolTip = "\(button.toolTip ?? item.title) — hold, or click the corner, for options"
                     button.onMenu = { [weak self, weak button] in
                         guard let self, let button else { return }
-                        self.showAutoTileMenu(under: button, displayNumber: autoTile.displayNumber, mode: autoTile.mode)
+                        self.open(menu, under: button)
                     }
                 }
                 addSubview(button)
@@ -408,33 +413,49 @@ final class PanelContentView: NSView {
         }
     }
 
-    // MARK: - Auto Tile menu
+    // MARK: - Button menus
 
-    private func showAutoTileMenu(under button: NSView, displayNumber: Int, mode: AutoTileSettings.Mode) {
+    /// The menu with a button's options, nil for a button without any.
+    private func menu(for item: PanelItem, content: ActionPanel.Content) -> NSMenu? {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(.sectionHeader(title: "Auto Tile — Display \(displayNumber)"))
-        for choice in AutoTileSettings.Mode.allCases {
-            let item = NSMenuItem(title: choice.title, action: #selector(chooseAutoTile(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = choice
-            item.state = choice == mode ? .on : .off
-            menu.addItem(item)
+        if item == .toggleAutoTile, let autoTile = content.autoTile {
+            menu.addItem(.sectionHeader(title: "Auto Tile — Display \(autoTile.displayNumber)"))
+            for mode in AutoTileSettings.Mode.allCases {
+                let item = menuItem(title: mode.title, choice: .autoTile(mode))
+                item.state = mode == autoTile.mode ? .on : .off
+                menu.addItem(item)
+            }
+        } else if let action = NotificationAvoidingAction(item) {
+            menu.addItem(menuItem(title: action.title, choice: .avoidingNotifications(action)))
+        } else {
+            return nil
         }
+        return menu
+    }
+
+    private func menuItem(title: String, choice: ActionPanel.Choice) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(chooseFromMenu(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = choice
+        return item
+    }
+
+    private func open(_ menu: NSMenu, under button: NSView) {
         openMenu = menu
-        chosenMode = nil
+        menuChoice = nil
         let place = CGPoint(x: 0, y: button.bounds.height + 4)
         let opened = ProcessInfo.processInfo.systemUptime
         menu.popUp(positioning: nil, at: place, in: button)
         // Letting go of the button that opened the menu can close it. Then it
         // is opened again, now to stay.
-        if chosenMode == nil, openMenu != nil, wasOnlyLetGo(since: opened), isPointer(over: button) {
+        if menuChoice == nil, openMenu != nil, wasOnlyLetGo(since: opened), isPointer(over: button) {
             menu.popUp(positioning: nil, at: place, in: button)
         }
         let isStillOpen = openMenu != nil
         openMenu = nil
-        if let chosenMode {
-            onChoose?(.autoTile(chosenMode))
+        if let menuChoice {
+            onChoose?(menuChoice)
         } else if isStillOpen, !isPointer(over: self), wasClicked(since: opened) {
             // The menu can take the click, and the panel's monitor for clicks
             // in other apps then does not see it.
@@ -442,8 +463,8 @@ final class PanelContentView: NSView {
         }
     }
 
-    @objc private func chooseAutoTile(_ sender: NSMenuItem) {
-        chosenMode = sender.representedObject as? AutoTileSettings.Mode
+    @objc private func chooseFromMenu(_ sender: NSMenuItem) {
+        menuChoice = sender.representedObject as? ActionPanel.Choice
     }
 
     private func happened(_ type: CGEventType, since time: TimeInterval) -> Bool {

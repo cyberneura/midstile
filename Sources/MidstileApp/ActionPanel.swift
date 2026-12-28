@@ -12,6 +12,7 @@ import MidstileCore
 final class ActionPanel {
     enum Choice {
         case item(PanelItem)
+        case avoidingNotifications(NotificationAvoidingAction)
         case display(CGDirectDisplayID)
         /// For the display under the pointer.
         case autoTile(AutoTileSettings.Mode)
