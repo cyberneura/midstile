@@ -20,7 +20,7 @@ final class AutoTileSettingsTests: XCTestCase {
         XCTAssertEqual(settings.area(for: "a", visibleFrame: visible), visible)
         XCTAssertEqual(
             settings.area(for: "b", visibleFrame: visible),
-            CGRect(x: 100, y: 25, width: 1920 - AutoTileSettings.notificationStripWidth, height: 1000)
+            CGRect(x: 100, y: 25, width: 1920 - NotificationStrip.width, height: 1000)
         )
     }
 

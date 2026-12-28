@@ -543,6 +543,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch choice {
         case .display(let id): return .window(.moveToDisplay(id))
         case .item(.action(let action)): return .window(.action(action))
+        case .avoidingNotifications(let action): return .window(.avoidingNotifications(action))
         case .item(.showDisplayNumbers): return .showDisplayNumbers
         case .item(.toggleDisplayMirroring): return .toggleDisplayMirroring
         case .autoTile(let mode): return displayKey.map { .setAutoTile($0, mode) }
