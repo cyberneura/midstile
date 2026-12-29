@@ -52,7 +52,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate {
             refusal = nil
             window.center()
             // Another app may have let go of its keys in the meantime.
-            shortcuts.register()
+            if !shortcuts.failed.isEmpty { shortcuts.register() }
         }
         reload()
         window.makeKeyAndOrderFront(nil)
@@ -173,6 +173,11 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate {
                 }
                 return isUsedUp ? nil : event
             }
+            if monitor == nil {
+                logger.error("could not watch for the new shortcut")
+                NSSound.beep()
+                stopRecording()
+            }
         }
         reload()
     }
@@ -203,7 +208,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate {
             reload()
             return true
         }
-        // Waits on for other keys when these are taken.
+        // Keeps waiting for other keys when these are taken.
         if change(action, { $0.assign(hotKey, to: action) }) { stopRecording() }
         reload()
         return true

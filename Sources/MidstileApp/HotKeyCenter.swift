@@ -12,6 +12,9 @@ final class HotKeyCenter {
     private var handlerRef: EventHandlerRef?
     private var hotKeyRefs: [EventHotKeyRef] = []
     private var actions: [UInt32: WindowAction] = [:]
+    /// Never used twice: a press from before a change must not be taken for
+    /// the shortcut that has its number after it.
+    private var nextID: UInt32 = 1
 
     /// Called on the main thread when one of the registered shortcuts is pressed.
     var onPress: ((WindowAction) -> Void)?
@@ -30,10 +33,11 @@ final class HotKeyCenter {
         unregisterAll()
         guard installHandler() else { return Set(shortcuts.map(\.action)) }
         var failed: Set<WindowAction> = []
-        for (offset, shortcut) in shortcuts.enumerated() {
-            if !register(shortcut.hotKey, for: shortcut.action, id: UInt32(offset + 1)) {
+        for shortcut in shortcuts {
+            if !register(shortcut.hotKey, for: shortcut.action, id: nextID) {
                 failed.insert(shortcut.action)
             }
+            nextID += 1
         }
         return failed
     }
