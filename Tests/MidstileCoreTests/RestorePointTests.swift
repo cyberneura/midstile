@@ -80,9 +80,22 @@ final class RestorePointTests: XCTestCase {
 
     func testAnActionThatMovedNothingLeavesNoRestorePoint() {
         let frame = CGRect(x: 0, y: 25, width: 960, height: 1000)
-        XCTAssertNil(RestorePoint(before: [frame], after: [frame.offsetBy(dx: 1, dy: 0)], screens: [main]))
+        XCTAssertNil(RestorePoint(before: [frame], after: [frame.offsetBy(dx: 0.5, dy: 0)], screens: [main]))
         XCTAssertNil(RestorePoint(before: [frame], after: [nil], screens: [main]))
         XCTAssertNil(RestorePoint(before: [], after: [], screens: [main]))
+    }
+
+    func testTheSmallestRescueIsRemembered() {
+        // Rescue moves a window that is out by more than 1 pt.
+        let before = CGRect(x: -1.5, y: 100, width: 700, height: 500)
+        XCTAssertNotNil(RestorePoint(before: [before], after: [CGRect(x: 0, y: 100, width: 700, height: 500)], screens: [main]))
+    }
+
+    func testNothingIsPutBackWithoutDisplays() throws {
+        let before = CGRect(x: 100, y: 100, width: 700, height: 500)
+        let after = CGRect(x: 0, y: 25, width: 960, height: 1000)
+        let point = try XCTUnwrap(RestorePoint(before: [before], after: [after], screens: [main]))
+        XCTAssertEqual(targets(point, windows(at: [after]), in: []), [])
     }
 
     func testOnlyTheWindowsThatMovedAreRemembered() throws {

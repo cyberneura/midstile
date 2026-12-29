@@ -45,16 +45,18 @@ public struct RestorePoint: Equatable, Sendable {
     public static let defaultTolerance: CGFloat = 2
 
     public let moves: [Move]
-    /// The displays at the time of the action.
+    /// The displays when the action began.
     private let displays: [CGRect]
 
-    /// - Parameter after: where each window is once the action is done, nil
-    ///   for one that cannot be read.
+    /// - Parameters:
+    ///   - after: where each window is once the action is done, nil for one
+    ///     that cannot be read.
+    ///   - screens: the displays when the old frames were read.
     /// - Returns: nil when the action moved nothing. There is nothing to put
     ///   back then, so an earlier restore point stays the one that counts.
-    public init?(before: [CGRect], after: [CGRect?], screens: [Screen], tolerance: CGFloat = defaultTolerance) {
+    public init?(before: [CGRect], after: [CGRect?], screens: [Screen]) {
         moves = zip(before, after).enumerated().compactMap { index, frames in
-            guard let after = frames.1, after.edgeDeviation(from: frames.0) > tolerance else { return nil }
+            guard let after = frames.1, after.edgeDeviation(from: frames.0) >= 1 else { return nil }
             return Move(index: index, before: frames.0, after: after)
         }
         displays = screens.map(\.frame)
@@ -77,18 +79,20 @@ public struct RestorePoint: Equatable, Sendable {
             guard let window = windows[move.index], !window.isFullScreen, !window.isAutoTiled,
                   window.frame.edgeDeviation(from: move.after) <= tolerance
             else { return nil }
-            return Target(index: move.index, frame: destination(of: move.before, in: screens, separateSpaces: separateSpaces))
+            return destination(of: move.before, in: screens, separateSpaces: separateSpaces)
+                .map { Target(index: move.index, frame: $0) }
         }
     }
 
     /// The old frame as it was, even one that is partly off the screen: that
     /// is where the window was. Only when the displays have changed in the
-    /// meantime is it made visible, since its display may be gone.
-    private func destination(of frame: CGRect, in screens: [Screen], separateSpaces: Bool) -> CGRect {
+    /// meantime is it made visible, since its display may be gone. nil when
+    /// that is not possible.
+    private func destination(of frame: CGRect, in screens: [Screen], separateSpaces: Bool) -> CGRect? {
         let visibleFrames = screens.map(\.visibleFrame)
         guard screens.map(\.frame) != displays,
               OffscreenRescue.isOffscreen(frame, visibleFrames: visibleFrames, separateSpaces: separateSpaces)
         else { return frame }
-        return OffscreenRescue.rescuedFrame(for: frame, visibleFrames: visibleFrames) ?? frame
+        return OffscreenRescue.rescuedFrame(for: frame, visibleFrames: visibleFrames)
     }
 }
