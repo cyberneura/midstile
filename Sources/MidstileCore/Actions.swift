@@ -1,7 +1,7 @@
 /// A global keyboard shortcut, described independently of Carbon so the
 /// defaults can be checked in tests. The app maps it to RegisterEventHotKey.
-public struct HotKey: Hashable, Sendable {
-    public struct Modifiers: OptionSet, Hashable, Sendable {
+public struct HotKey: Hashable, Codable, Sendable {
+    public struct Modifiers: OptionSet, Hashable, Codable, Sendable {
         public let rawValue: UInt8
         public init(rawValue: UInt8) { self.rawValue = rawValue }
 
@@ -46,6 +46,8 @@ public enum KeyCode {
     public static let g: UInt32 = 5
     public static let r: UInt32 = 15
     public static let t: UInt32 = 17
+    /// The Backspace key, "delete" on Apple keyboards.
+    public static let delete: UInt32 = 51
 }
 
 private extension HotKey {
@@ -77,6 +79,7 @@ public enum WindowAction: String, CaseIterable, Sendable {
     case rescueOffscreenWindows
     case tileWindows
     case gentleArrange
+    case restorePreviousPosition
 
     public var title: String {
         switch self {
@@ -91,6 +94,7 @@ public enum WindowAction: String, CaseIterable, Sendable {
         case .rescueOffscreenWindows: return "Rescue Off-Screen Windows"
         case .tileWindows: return "Tile Windows"
         case .gentleArrange: return "Gentle Arrange"
+        case .restorePreviousPosition: return "Restore Previous Position"
         }
     }
 
@@ -102,6 +106,7 @@ public enum WindowAction: String, CaseIterable, Sendable {
         case .splitViewLeft, .splitViewRight: return 1
         case .previousDisplay, .nextDisplay: return 2
         case .rescueOffscreenWindows, .tileWindows, .gentleArrange: return 3
+        case .restorePreviousPosition: return 4
         }
     }
 
@@ -119,6 +124,7 @@ public enum WindowAction: String, CaseIterable, Sendable {
         case .rescueOffscreenWindows: return "e"
         case .tileWindows: return "t"
         case .gentleArrange: return "g"
+        case .restorePreviousPosition: return "z"
         }
     }
 
@@ -139,6 +145,9 @@ public enum WindowAction: String, CaseIterable, Sendable {
         case .rescueOffscreenWindows: return .letter(KeyCode.r, "r", [.control, .option])
         case .tileWindows: return .letter(KeyCode.t, "t", [.control, .option])
         case .gentleArrange: return .letter(KeyCode.g, "g", [.control, .option])
+        case .restorePreviousPosition:
+            // NSBackspaceCharacter.
+            return HotKey(keyCode: KeyCode.delete, modifiers: [.control, .option], keyLabel: "⌫", menuKeyEquivalent: "\u{8}")
         }
     }
 }

@@ -16,6 +16,8 @@ final class ActionPanel {
         case display(CGDirectDisplayID)
         /// For the display under the pointer.
         case autoTile(AutoTileSettings.Mode)
+        /// Leaves the app's windows alone in Auto Tile, or no longer does.
+        case toggleLeftAlone(AutoTileSettings.App)
     }
 
     struct Display {
@@ -34,9 +36,13 @@ final class ActionPanel {
         /// buttons that need one are switched off.
         var windowFound: Bool
         var rows: [[PanelSection]]
+        /// The global shortcuts that work, for the tool tips.
+        var shortcuts: [WindowAction: HotKey]
         var isMirroring: Bool
         /// Auto Tile on the display under the pointer.
         var autoTile: (displayNumber: Int, mode: AutoTileSettings.Mode)?
+        /// The app named in the header, if Auto Tile can leave it alone.
+        var autoTileApp: (app: AutoTileSettings.App, isLeftAlone: Bool)?
         var displays: [Display]
         /// The target window in AX coordinates, drawn on the display map.
         var windowFrame: CGRect?

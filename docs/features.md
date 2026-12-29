@@ -12,6 +12,7 @@ another display. This page shows what you can do with it.
 - [See which number each display has](#see-which-number-each-display-has)
 - [Bring back windows that are off the screen](#bring-back-windows-that-are-off-the-screen)
 - [Tile the windows, or spread them so you can see each one](#tile-the-windows-or-spread-them-so-you-can-see-each-one)
+- [Put the windows back where they were](#put-the-windows-back-where-they-were)
 - [Keep the screen awake for a set time](#keep-the-screen-awake-for-a-set-time)
 - [Hide notifications for now](#hide-notifications-for-now)
 - [Mirror every display while you share your screen](#mirror-every-display-while-you-share-your-screen)
@@ -36,7 +37,7 @@ opens around the mouse pointer. From there you can quickly:
   or until when.
 
 The actions are buttons with a picture of what they do, in groups: Window, Split View, All Windows, Screen Saver,
-Displays and Notifications. Click a button, press the key shown in its corner, or move with the arrow keys and press Return.
+Displays, Notifications and Undo. Click a button, press the key shown in its corner, or move with the arrow keys and press Return.
 
 The action works on the window under the pointer, not only on the front window. The first line of the panel names
 its app, so you can see which window will move. The panel opens only after the Accessibility permission is given.
@@ -45,7 +46,7 @@ its app, so you can see which window will move. The panel opens only after the A
 
 ![The menu bar menu with every action and its shortcut](images/menu.png)
 
-Every action is in the menu bar menu, and the window actions have a global shortcut with Control + Option:
+Every action is in the menu bar menu, and the window actions have a global shortcut. These are the defaults:
 
 | Action | Shortcut |
 | --- | --- |
@@ -57,10 +58,14 @@ Every action is in the menu bar menu, and the window actions have a global short
 | Rescue Off-Screen Windows | ⌃⌥R |
 | Tile Windows | ⌃⌥T |
 | Gentle Arrange | ⌃⌥G |
+| Restore Previous Position | ⌃⌥⌫ |
 
 There are only halves, not quarters, by design. A half is the half of the area below the menu bar and beside the
-Dock. Shortcuts cannot be changed yet. A shortcut that another app already uses is skipped; the action is still in
-the menu.
+Dock.
+
+**Keyboard Shortcuts…** in the menu bar menu changes these shortcuts. Click one and type the new keys, or clear its
+checkbox to switch it off. The window tells you when another action already has the keys, and when macOS
+refuses them because another app holds them for itself alone. **Restore Defaults** puts everything back. The keys of the Command panel stay as they are.
 
 ## Use macOS Split View for halves
 
@@ -99,10 +104,20 @@ the **Auto Tile** button of the Command panel (hold it down, or click its corner
 window by its title bar onto another tile to make the two change places. **Keep the notification area free** leaves a
 strip along the right edge for macOS's notifications.
 
+To keep the windows of an app out of it, such as a calculator or a music player, add the app under **Apps left alone** in
+the **Auto Tile…** window, or point at its window and choose **Leave … Alone** in the menu of the **Auto Tile** button.
+The other windows then share the space.
+
 **Gentle Arrange** (⌃⌥G) moves the windows to the corners and edges of the display without changing their size, so
 that as much of each window as possible can be seen. Two to four windows go to the corners nearest to them; with
 more, the others are spread along the edges where their title bars stay visible. No window hides the title bar of
 another one.
+
+## Put the windows back where they were
+
+**Restore Previous Position** (⌃⌥⌫, or Z in the Command panel) puts back everything the last action moved: one window
+after Left Half, all of them after Tile Windows. Use it again to go back to the arrangement. Windows you moved
+yourself after the action stay where they are, and so do windows in full screen and those Auto Tile keeps on a tile.
 
 ## Keep the screen awake for a set time
 

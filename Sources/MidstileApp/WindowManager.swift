@@ -65,6 +65,12 @@ final class WindowManager {
     var isBusy: Bool { unfinished > 0 }
     /// Called when the last action is done.
     var onIdle: (() -> Void)?
+    /// Whether Auto Tile keeps the windows of an app tiled on a display.
+    var isAutoTiled: ((NSScreen, pid_t) -> Bool)?
+
+    /// What the last action that moved something moved, in one go however
+    /// many windows it were. `RestorePoint` names them by their index.
+    private var lastMoved: (windows: [AXWindow], point: RestorePoint)?
 
     func perform(_ command: WindowCommand, target: WindowTarget) {
         let previous = queue
@@ -113,7 +119,65 @@ final class WindowManager {
             await arrangeCurrentDisplay(target: target, tile: true, avoidingNotifications: true)
         case .action(.gentleArrange):
             await arrangeCurrentDisplay(target: target, tile: false)
+        case .action(.restorePreviousPosition):
+            await restorePreviousPosition()
         }
+    }
+
+    // MARK: - Restoring
+
+    /// Called when an action has moved windows, with their frames and the
+    /// displays from before it. Where the windows ended up is read, not taken
+    /// from what was asked for: an app may refuse a size, and a window that is
+    /// not where it was left counts as moved by the user. Returns whether any
+    /// moved.
+    @discardableResult
+    private func remember(_ windows: [AXWindow], before: [CGRect], on screens: [Screen]) async -> Bool {
+        // Some apps apply a move a moment after they accepted it.
+        try? await Task.sleep(nanoseconds: settle)
+        let after = currentFrames(of: windows, asking: Set(windows.map(\.pid)))
+        guard let point = RestorePoint(before: before, after: after, screens: screens) else { return false }
+        lastMoved = (windows, point)
+        return true
+    }
+
+    /// Puts the windows of the last action back. That is an action of its own
+    /// to `remember`, so the next one brings them to where they are now.
+    private func restorePreviousPosition() async {
+        guard let (windows, point) = lastMoved else {
+            logger.info("nothing to restore")
+            NSSound.beep()
+            return
+        }
+        let displays = NSScreen.screens
+        let screens = Displays.layout(of: displays)
+        let moved = point.moves.map { windows[$0.index] }
+        let frames = currentFrames(of: moved, asking: Set(moved.map(\.pid)))
+        var states: [Int: RestorePoint.Window] = [:]
+        for (move, frame) in zip(point.moves, frames) {
+            guard let frame else { continue }
+            let index = ScreenLayout.screenIndex(for: frame, in: screens)
+            let window = windows[move.index]
+            let isHidden = NSRunningApplication(processIdentifier: window.pid)?.isHidden ?? true
+            states[move.index] = RestorePoint.Window(
+                frame: frame,
+                isAway: isHidden || window.isMinimized || window.isFullScreen,
+                isAutoTiled: index.map { isAutoTiled?(displays[$0], window.pid) ?? false } ?? false
+            )
+        }
+        let targets = point.targets(for: states, in: screens, separateSpaces: NSScreen.screensHaveSeparateSpaces)
+        for target in targets {
+            windows[target.index].setFrame(target.frame)
+        }
+        let restored = targets.compactMap { target in
+            states[target.index].map { (window: windows[target.index], before: $0.frame) }
+        }
+        guard await remember(restored.map(\.window), before: restored.map(\.before), on: screens) else {
+            logger.info("no window could be restored")
+            NSSound.beep()
+            return
+        }
+        logger.info("restored \(self.lastMoved?.point.moves.count ?? 0, privacy: .public) of \(point.moves.count, privacy: .public) windows")
     }
 
     // MARK: - Single window
@@ -141,6 +205,7 @@ final class WindowManager {
         window.setFrame(placement.frame(
             in: avoidingNotifications ? NotificationStrip.areaBeside(in: visibleFrame) : visibleFrame
         ))
+        await remember([window], before: [frame], on: screens)
     }
 
     private func toggleFullScreen(target: WindowTarget) {
@@ -198,10 +263,14 @@ final class WindowManager {
         if wasFullScreen {
             guard await leaveFullScreen(window) else { return }
         }
+        let before = window.frame
+        let screens = Displays.current()
         if !moveFrame(of: window, to: destination) {
             logger.info("could not move the window to the requested display")
             NSSound.beep()
         }
+        // Also after a failure, which can leave the window changed.
+        if let before { await remember([window], before: [before], on: screens) }
         if wasFullScreen {
             await pause(seconds: 0.3)
             window.setFullScreen(true)
@@ -271,6 +340,8 @@ final class WindowManager {
     private func rescueOffscreenWindows() async {
         let all = AXWindow.allStandardWindows()
         let windows = all.map(\.window)
+        var before = all.map(\.frame)
+        let screens = Displays.current()
         // A full-screen window is never rescued, but it has to be among the
         // windows the list is compared with.
         var rescues = rescues(of: windows, frames: all.map(\.frame), in: WindowList.onScreen() ?? [])
@@ -280,9 +351,10 @@ final class WindowManager {
             try? await Task.sleep(nanoseconds: settle)
             let found = Set(rescues.map(\.index))
             let frames = currentFrames(of: windows, for: rescues)
+            before = zip(frames, before).map { $0 ?? $1 }
             rescues = self.rescues(
                 of: windows,
-                frames: zip(frames, all).map { $0 ?? $1.frame },
+                frames: before,
                 in: WindowList.onScreen() ?? []
             ).filter { found.contains($0.index) }
         }
@@ -312,6 +384,7 @@ final class WindowManager {
             rescued = confirmed(rescues, of: windows, knownFrames: all.map(\.frame))
             if rescued.count == rescues.count { break }
         }
+        await remember(rescues.map { windows[$0.index] }, before: rescues.map { before[$0.index] }, on: screens)
         logger.info("rescued \(rescued.count, privacy: .public) of \(rescues.count, privacy: .public) off-screen windows (\(displaced.count, privacy: .public) displaced)")
         guard !rescued.isEmpty else {
             NSSound.beep()
@@ -343,12 +416,17 @@ final class WindowManager {
         }.map { windows[$0.index] }
     }
 
-    /// The frames as they are now, nil where one cannot be read. Only the apps
-    /// with a window to rescue are asked; the list is compared app by app, so
-    /// the others do not matter. An app that lets one read time out is not
-    /// asked again: with many windows the timeouts would add up.
+    /// Only the apps with a window to rescue are asked; the list is compared
+    /// app by app, so the others do not matter.
     private func currentFrames(of windows: [AXWindow], for rescues: [OffscreenRescue.Rescue]) -> [CGRect?] {
-        var pids = Set(rescues.map { windows[$0.index].pid })
+        currentFrames(of: windows, asking: Set(rescues.map { windows[$0.index].pid }))
+    }
+
+    /// The frames as they are now, nil where one cannot be read or its app is
+    /// not to be asked. An app that lets one read time out is not asked
+    /// again: with many windows the timeouts would add up.
+    private func currentFrames(of windows: [AXWindow], asking pids: Set<pid_t>) -> [CGRect?] {
+        var pids = pids
         return windows.map { window in
             guard pids.contains(window.pid) else { return nil }
             let start = Date()
@@ -404,18 +482,22 @@ final class WindowManager {
         }
         let frames = windows.map(\.frame)
         if tile {
-            for (entry, target) in zip(windows, GridTiling.tile(frames, in: area)) where entry.frame != target {
+            let moved = zip(windows, GridTiling.tile(frames, in: area)).filter { $0.frame != $1 }
+            for (entry, target) in moved {
                 entry.window.setFrame(target)
             }
+            await remember(moved.map(\.0.window), before: moved.map(\.0.frame), on: screens)
         } else {
             let targets = GentleArrange.arrange(frames, in: area)
             var refused = 0
-            for (entry, target) in zip(windows, targets) where entry.frame != target {
+            let moved = zip(windows, targets).filter { $0.frame != $1 }
+            for (entry, target) in moved {
                 if !entry.window.setPosition(target.origin) { refused += 1 }
             }
             if refused > 0 {
                 logger.info("\(refused, privacy: .public) windows could not be moved")
             }
+            await remember(moved.map(\.0.window), before: moved.map(\.0.frame), on: screens)
             // Stacked by where the windows are now: an app may have refused
             // the move or put its window somewhere else.
             let reached = zip(windows, targets).map { $0.window.frame ?? $1 }

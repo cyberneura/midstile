@@ -12,32 +12,42 @@ final class HotKeyCenter {
     private var handlerRef: EventHandlerRef?
     private var hotKeyRefs: [EventHotKeyRef] = []
     private var actions: [UInt32: WindowAction] = [:]
+    /// Never used twice: a press from before a change must not be taken for
+    /// the shortcut that has its number after it.
+    private var nextID: UInt32 = 1
 
     /// Called on the main thread when one of the registered shortcuts is pressed.
     var onPress: ((WindowAction) -> Void)?
 
     deinit {
-        for ref in hotKeyRefs {
-            UnregisterEventHotKey(ref)
-        }
+        unregisterAll()
         if let handlerRef {
             RemoveEventHandler(handlerRef)
         }
     }
 
-    /// Installs the event handler and registers every action's default
-    /// shortcut. Returns the actions whose shortcut could not be registered
-    /// (typically because another app already holds it).
-    @discardableResult
-    func registerDefaults() -> [WindowAction] {
-        guard installHandler() else { return WindowAction.allCases }
-        var failed: [WindowAction] = []
-        for (offset, action) in WindowAction.allCases.enumerated() {
-            if !register(action.defaultHotKey, for: action, id: UInt32(offset + 1)) {
-                failed.append(action)
+    /// Registers these shortcuts in place of the ones there were. Returns the
+    /// actions whose shortcut could not be registered (typically because
+    /// another app already holds it).
+    func register(_ shortcuts: [(action: WindowAction, hotKey: HotKey)]) -> Set<WindowAction> {
+        unregisterAll()
+        guard installHandler() else { return Set(shortcuts.map(\.action)) }
+        var failed: Set<WindowAction> = []
+        for shortcut in shortcuts {
+            if !register(shortcut.hotKey, for: shortcut.action, id: nextID) {
+                failed.insert(shortcut.action)
             }
+            nextID += 1
         }
         return failed
+    }
+
+    func unregisterAll() {
+        for ref in hotKeyRefs {
+            UnregisterEventHotKey(ref)
+        }
+        hotKeyRefs = []
+        actions = [:]
     }
 
     private func installHandler() -> Bool {
@@ -69,7 +79,8 @@ final class HotKeyCenter {
             Self.carbonModifiers(hotKey.modifiers),
             hotKeyID,
             GetApplicationEventTarget(),
-            0,
+            // Without it another app's hold on the keys is never reported.
+            OptionBits(kEventHotKeyExclusive),
             &ref
         )
         guard status == noErr, let ref else {

@@ -125,15 +125,19 @@ final class PanelLayoutTests: XCTestCase {
     }
 
     func testOnlyWindowActionsNeedAWindow() {
-        // Rescue walks every window, so it works without a target.
-        XCTAssertFalse(PanelItem.action(.rescueOffscreenWindows).needsWindow)
+        // Rescue walks every window, and Restore the ones it remembers, so
+        // both work without a target.
+        let withoutTarget: Set<WindowAction> = [.rescueOffscreenWindows, .restorePreviousPosition]
+        for action in withoutTarget {
+            XCTAssertFalse(PanelItem.action(action).needsWindow, action.rawValue)
+        }
         XCTAssertFalse(PanelItem.showDisplayNumbers.needsWindow)
         XCTAssertFalse(PanelItem.toggleDisplayMirroring.needsWindow)
         XCTAssertFalse(PanelItem.toggleAutoTile.needsWindow)
         XCTAssertFalse(PanelItem.preventScreenSaver.needsWindow)
         XCTAssertFalse(PanelItem.hideNotifications.needsWindow)
         XCTAssertFalse(PanelItem.showNotifications.needsWindow)
-        for action in WindowAction.allCases where action != .rescueOffscreenWindows {
+        for action in WindowAction.allCases where !withoutTarget.contains(action) {
             XCTAssertTrue(PanelItem.action(action).needsWindow, action.rawValue)
         }
     }
