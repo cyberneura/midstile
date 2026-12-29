@@ -80,7 +80,7 @@ Or download `Midstile-<version>.dmg` from [Releases](https://github.com/cyberneu
 
 ## Keyboard shortcuts
 
-Global window shortcuts use ⌃⌥ (Control + Option). To use a key in the left + right Command panel, press both Command keys together, then press the listed key. You can keep holding Command or release it. Previous and Next Display have no button on the panel, since the display map does their job, but their keys work.
+The global window shortcuts are built on ⌃⌥ (Control + Option). To use a key in the left + right Command panel, press both Command keys together, then press the listed key. You can keep holding Command or release it. Previous and Next Display have no button on the panel, since the display map does their job, but their keys work.
 
 | Action | Global shortcut | Key in the Command panel |
 | --- | --- | --- |
@@ -101,7 +101,13 @@ Global window shortcuts use ⌃⌥ (Control + Option). To use a key in the left 
 | Hide / Show Notifications | | H |
 | Move to a numbered display | | 1–9 |
 
-Shortcuts are not configurable yet. A shortcut another app already holds is skipped (and logged); the action is still available from the menus.
+These are the defaults. **Keyboard Shortcuts…** in the menu bar menu lists the actions with their global shortcuts:
+
+- Click a shortcut and type the new keys. They need Control, Option or Command. Keys another action already has are refused, naming that action.
+- Clear the checkbox to switch a shortcut off; the keys then reach the frontmost app. **Restore Defaults** puts everything back.
+- A shortcut that could not be registered because another app holds the keys says so in its row, and the menu bar menu does not show it. The action itself is still available from the menus.
+
+Changes take effect at once and are kept when Midstile quits. The two Command keys that open the panel and the panel's own keys cannot be changed.
 
 ## Permissions
 
@@ -131,7 +137,6 @@ A release is the `VERSION` file on `main`: when it holds a version that has not 
 
 ## Not done yet / future
 
-- Configurable shortcuts and settings.
 - Localized menu titles for the Split View mode.
 
 ## License

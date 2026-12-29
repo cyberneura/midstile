@@ -17,27 +17,33 @@ final class HotKeyCenter {
     var onPress: ((WindowAction) -> Void)?
 
     deinit {
-        for ref in hotKeyRefs {
-            UnregisterEventHotKey(ref)
-        }
+        unregisterAll()
         if let handlerRef {
             RemoveEventHandler(handlerRef)
         }
     }
 
-    /// Installs the event handler and registers every action's default
-    /// shortcut. Returns the actions whose shortcut could not be registered
-    /// (typically because another app already holds it).
-    @discardableResult
-    func registerDefaults() -> [WindowAction] {
-        guard installHandler() else { return WindowAction.allCases }
-        var failed: [WindowAction] = []
-        for (offset, action) in WindowAction.allCases.enumerated() {
-            if !register(action.defaultHotKey, for: action, id: UInt32(offset + 1)) {
-                failed.append(action)
+    /// Registers these shortcuts in place of the ones there were. Returns the
+    /// actions whose shortcut could not be registered (typically because
+    /// another app already holds it).
+    func register(_ shortcuts: [(action: WindowAction, hotKey: HotKey)]) -> Set<WindowAction> {
+        unregisterAll()
+        guard installHandler() else { return Set(shortcuts.map(\.action)) }
+        var failed: Set<WindowAction> = []
+        for (offset, shortcut) in shortcuts.enumerated() {
+            if !register(shortcut.hotKey, for: shortcut.action, id: UInt32(offset + 1)) {
+                failed.insert(shortcut.action)
             }
         }
         return failed
+    }
+
+    func unregisterAll() {
+        for ref in hotKeyRefs {
+            UnregisterEventHotKey(ref)
+        }
+        hotKeyRefs = []
+        actions = [:]
     }
 
     private func installHandler() -> Bool {

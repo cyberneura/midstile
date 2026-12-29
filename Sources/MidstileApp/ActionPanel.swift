@@ -34,6 +34,8 @@ final class ActionPanel {
         /// buttons that need one are switched off.
         var windowFound: Bool
         var rows: [[PanelSection]]
+        /// The global shortcuts that work, for the tool tips.
+        var shortcuts: [WindowAction: HotKey]
         var isMirroring: Bool
         /// Auto Tile on the display under the pointer.
         var autoTile: (displayNumber: Int, mode: AutoTileSettings.Mode)?

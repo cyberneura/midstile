@@ -1,7 +1,7 @@
 /// A global keyboard shortcut, described independently of Carbon so the
 /// defaults can be checked in tests. The app maps it to RegisterEventHotKey.
-public struct HotKey: Hashable, Sendable {
-    public struct Modifiers: OptionSet, Hashable, Sendable {
+public struct HotKey: Hashable, Codable, Sendable {
+    public struct Modifiers: OptionSet, Hashable, Codable, Sendable {
         public let rawValue: UInt8
         public init(rawValue: UInt8) { self.rawValue = rawValue }
 
