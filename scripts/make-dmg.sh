@@ -33,17 +33,46 @@ trap 'rm -rf "$STAGING" "$PARTIAL"' EXIT
 ditto "$APP" "$STAGING/Midstile.app"
 ln -s /Applications "$STAGING/Applications"
 
-# hdiutil fails now and then with "Resource busy" on CI runners, where
-# something still holds the freshly written files; a retry gets through.
+IDENTITY="${MIDSTILE_SIGNING_IDENTITY:-}"
+
+# Creates, signs and verifies $PARTIAL in the given format. The image is
+# verified again after signing, because codesign rewrites the end of the file,
+# where the trailer that makes it a disk image lives. For 0.15.0 the signed dmg
+# passed `codesign --verify` and was still refused by hdiutil as "corrupt
+# image", every time.
+build_dmg() {
+  rm -f "$PARTIAL" || return 1
+  hdiutil create -volname "Midstile ${VERSION}" -srcfolder "$STAGING" \
+    -format "$1" -fs HFS+ "$PARTIAL" >&2 || return 1
+  verify_image "created" || return 1
+  if [ -n "$IDENTITY" ] && [ "$IDENTITY" != "-" ]; then
+    codesign --force --timestamp --sign "$IDENTITY" "$PARTIAL" >&2 || return 1
+    codesign --verify --strict --verbose=2 "$PARTIAL" >&2 || return 1
+    verify_image "signed" || return 1
+  fi
+}
+
+verify_image() {
+  if hdiutil verify "$PARTIAL" >&2; then
+    return 0
+  fi
+  # The trailer is the last 512 bytes, and its first four are "koly".
+  echo "The $1 dmg is not a valid disk image ($(stat -f %z "$PARTIAL") bytes). The start of its last 512 bytes:" >&2
+  tail -c 512 "$PARTIAL" | xxd | head -4 >&2
+  return 1
+}
+
+# hdiutil also fails now and then with "Resource busy" on CI runners, where
+# something still holds the freshly written files. UDZO is tried twice for
+# that; the other formats lay the file out differently, in case the content of
+# this version is what breaks it.
 created=false
-for attempt in 1 2 3; do
-  rm -f "$PARTIAL"
-  if hdiutil create -volname "Midstile ${VERSION}" -srcfolder "$STAGING" \
-    -format UDZO -fs HFS+ "$PARTIAL" >&2; then
+for format in UDZO UDZO ULFO UDBZ; do
+  if build_dmg "$format"; then
     created=true
     break
   fi
-  echo "hdiutil create failed (attempt $attempt); retrying ..." >&2
+  echo "Could not make a valid $format dmg; trying again ..." >&2
   sleep 5
 done
 if [ "$created" != true ]; then
@@ -51,11 +80,6 @@ if [ "$created" != true ]; then
   exit 1
 fi
 
-IDENTITY="${MIDSTILE_SIGNING_IDENTITY:-}"
-if [ -n "$IDENTITY" ] && [ "$IDENTITY" != "-" ]; then
-  codesign --force --timestamp --sign "$IDENTITY" "$PARTIAL" >&2
-  codesign --verify --strict --verbose=2 "$PARTIAL" >&2
-fi
 mv "$PARTIAL" "$DMG"
 
 echo "$DMG"
