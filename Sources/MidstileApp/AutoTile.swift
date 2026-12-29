@@ -88,6 +88,9 @@ final class AutoTile {
             guard let self, self.isRunning, self.firstRequest != nil else { return }
             self.schedule()
         }
+        windowManager.isAutoTiled = { [weak self] screen in
+            self?.settings[Displays.key(of: screen)].isOn ?? false
+        }
     }
 
     // MARK: - Settings

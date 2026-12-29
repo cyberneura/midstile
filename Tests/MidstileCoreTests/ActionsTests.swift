@@ -20,6 +20,7 @@ final class ActionsTests: XCTestCase {
         XCTAssertEqual(WindowAction.nextDisplay.defaultHotKey.displayString, "⌃⌥⌘→")
         XCTAssertEqual(WindowAction.maximize.defaultHotKey.displayString, "⌃⌥↩")
         XCTAssertEqual(WindowAction.gentleArrange.defaultHotKey.displayString, "⌃⌥G")
+        XCTAssertEqual(WindowAction.restorePreviousPosition.defaultHotKey.displayString, "⌃⌥⌫")
     }
 
     func testTitlesAreDistinct() {

@@ -55,6 +55,13 @@ enum PanelIcon {
             pen.window(5, 5, 14, 8)
             pen.window(22, 8, 13, 11)
             pen.window(8, 16, 10, 7)
+        case .action(.restorePreviousPosition):
+            // The window back where it was, away from where it is now.
+            pen.screen()
+            pen.window(5, 11, 13, 11)
+            pen.window(22, 11, 13, 11, alpha: Pen.faint)
+            pen.line([(28, 7), (12, 7)])
+            pen.line([(15, 4), (12, 7), (15, 10)])
         case .action(.rescueOffscreenWindows):
             // A window hanging off the display's edge, and the way back in.
             pen.screen(0, 0, 30, 28)

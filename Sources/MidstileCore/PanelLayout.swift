@@ -28,6 +28,7 @@ public enum PanelItem: Hashable, Sendable {
         case .action(.rescueOffscreenWindows): return "Rescue"
         case .action(.tileWindows): return "Tile"
         case .action(.gentleArrange): return "Arrange"
+        case .action(.restorePreviousPosition): return "Restore"
         case .showDisplayNumbers: return "Numbers"
         case .toggleDisplayMirroring: return "Mirror"
         case .toggleAutoTile: return "Auto Tile"
@@ -69,7 +70,7 @@ public enum PanelItem: Hashable, Sendable {
     /// nothing to do when that window could not be identified.
     public var needsWindow: Bool {
         switch self {
-        case .action(.rescueOffscreenWindows): return false
+        case .action(.rescueOffscreenWindows), .action(.restorePreviousPosition): return false
         case .action: return true
         case .showDisplayNumbers, .toggleDisplayMirroring, .toggleAutoTile,
              .preventScreenSaver, .preventScreenSaverForLimitedTime, .allowScreenSaver,
@@ -105,8 +106,8 @@ public enum PanelLayout {
     public static let rightColumnButtons = 2
 
     /// The panel's rows from top to bottom, each with its left and its right
-    /// section; the last has only a left one. Previous and Next Display have no button: the display map
-    /// does their job, and their keys still work.
+    /// section. Previous and Next Display have no button: the display map does
+    /// their job, and their keys still work.
     ///
     /// - Parameter canMirror: false with a single display.
     public static func rows(
@@ -137,7 +138,10 @@ public enum PanelLayout {
                 PanelSection(title: "Move to Display", content: .displayMap),
                 PanelSection(title: "Displays", content: .buttons(displayItems))
             ],
-            [notificationSection(isHidden: notificationsHidden)]
+            [
+                notificationSection(isHidden: notificationsHidden),
+                PanelSection(title: "Undo", content: .buttons([.action(.restorePreviousPosition)]))
+            ]
         ]
     }
 
