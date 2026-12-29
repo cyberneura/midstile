@@ -156,6 +156,12 @@ To try `WindowStacker` without touching other apps' windows, compile `AX.swift`,
 - **An app that does not answer** keeps the windows it had, or all others would be tiled anew twice, but they are not moved by their old frames. It is asked again after 1, 2, 4 and 8 s, as is one that refuses to be observed, which is common right after a launch.
 - **Notification strip**: `NotificationStrip` (Core, tested) is a banner's usual width plus margins, not read from the system. Maximize and Tile use it too, from their buttons' menus on the panel (`NotificationAvoidingAction`); these variants are not `WindowAction`s, which all need a shortcut, a key and a menu bar item.
 
+## Keyboard shortcuts
+
+`ShortcutSettings` (Core, tested) holds what the user changed and is stored as JSON under `shortcuts` in the user defaults, by `WindowAction` raw value; actions left alone follow their `defaultHotKey`. It refuses keys another action has. Should a new default collide with a shortcut the user chose, the user's one wins and the default is off. While `ShortcutsWindow` waits for keys, all hot keys are unregistered, or the ones in use would never reach it.
+
+Measured on macOS (a CI runner) with a second process: `RegisterEventHotKey` fails with -9878 for keys another app has only when both registrations use `kEventHotKeyExclusive`; in all other cases both succeed. Within one process a second registration always fails. So Midstile registers exclusively, and an app that does not still goes unnoticed. System shortcuts such as those of Mission Control were not measured.
+
 ## Restoring the previous position
 
 `RestorePoint` (Core, tested) holds where each window was before the last action and where it ended up, and decides which windows go back. `WindowManager.remember` makes one at the end of every action that moves windows; a new such action has to call it too. It reads the frames 0.1 s after the move, since a window that is not where the action left it (2 pt) counts as moved by the user. An action that moved nothing keeps the earlier restore point. Restoring is itself remembered, which makes the second one go back.

@@ -76,7 +76,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate {
     private func warning(for action: WindowAction) -> String? {
         if let refusal, refusal.action == action { return refusal.text }
         guard recording != action, shortcuts.failed.contains(action) else { return nil }
-        return "Not available: in use by another app"
+        return "Could not be registered (used by another app?)"
     }
 
     // MARK: - Content
