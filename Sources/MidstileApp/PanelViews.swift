@@ -425,6 +425,12 @@ final class PanelContentView: NSView {
                 item.state = mode == autoTile.mode ? .on : .off
                 menu.addItem(item)
             }
+            if let (app, isLeftAlone) = content.autoTileApp {
+                menu.addItem(.separator())
+                let item = menuItem(title: "Leave \(app.name) Alone", choice: .toggleLeftAlone(app))
+                item.state = isLeftAlone ? .on : .off
+                menu.addItem(item)
+            }
         } else if let action = NotificationAvoidingAction(item) {
             menu.addItem(menuItem(title: action.title, choice: .avoidingNotifications(action)))
         } else {

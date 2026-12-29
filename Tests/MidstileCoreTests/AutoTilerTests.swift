@@ -67,6 +67,21 @@ final class AutoTilerTests: XCTestCase {
         GridTiling.frames(count: count, in: area)
     }
 
+    func testAWindowTakenOutIsNotCountedAndComesBackLast() {
+        // What leaving an app alone, and no longer doing so, comes to.
+        // Arrange
+        var desk = deskOfFour()
+        let taken = desk.windows.remove(at: 0)
+
+        // Act / Assert: the others fill its space
+        desk.tile()
+        XCTAssertEqual([2, 3, 4].map { desk[$0] }, cells(3, in: left))
+
+        desk.windows.insert(taken, at: 0)
+        desk.tile()
+        XCTAssertEqual([2, 3, 4, 1].map { desk[$0] }, cells(4, in: left))
+    }
+
     func testOnlyWindowsOnATiledDisplayAreMoved() {
         // Arrange
         var desk = desk()

@@ -88,8 +88,9 @@ final class AutoTile {
             guard let self, self.isRunning, self.firstRequest != nil else { return }
             self.schedule()
         }
-        windowManager.isAutoTiled = { [weak self] screen in
-            self?.settings[Displays.key(of: screen)].isOn ?? false
+        windowManager.isAutoTiled = { [weak self] screen, pid in
+            guard let self, self.settings[Displays.key(of: screen)].isOn else { return false }
+            return !self.settings.leavesAlone(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
         }
     }
 
@@ -97,6 +98,15 @@ final class AutoTile {
 
     var isAnyDisplayOn: Bool {
         NSScreen.screens.contains { settings[Displays.key(of: $0)].isOn }
+    }
+
+    /// An app as the settings name it, nil for one Auto Tile does not look at
+    /// or that has no bundle identifier to know it by.
+    nonisolated static func app(_ app: NSRunningApplication) -> AutoTileSettings.App? {
+        guard app.activationPolicy == .regular, app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let id = app.bundleIdentifier
+        else { return nil }
+        return .init(id: id, name: app.localizedName ?? id)
     }
 
     func update(_ change: (inout AutoTileSettings) -> Void) {
@@ -319,7 +329,9 @@ final class AutoTile {
         for pid in Set(windows.values) { apps[pid].map(read) }
         let displays = displays()
         for (key, pid, previous) in previous {
-            guard let tracked = apps[pid]?.windows[key], tracked.isCurrent, let frame = tracked.frame else { continue }
+            guard let app = apps[pid], !settings.leavesAlone(app.app.bundleIdentifier),
+                  let tracked = app.windows[key], tracked.isCurrent, let frame = tracked.frame
+            else { continue }
             tiler.drop(.init(id: tracked.id, pid: pid, frame: frame), previous: previous, at: pointer, displays: displays)
         }
     }
@@ -377,7 +389,9 @@ final class AutoTile {
 
         var windows: [AutoTiler.Window] = []
         var places: [Int: (app: TrackedApp, key: ElementKey)] = [:]
-        for (pid, tracked) in apps {
+        // The windows of an app that is left alone are read all the same, so
+        // that they are known once it no longer is.
+        for (pid, tracked) in apps where !settings.leavesAlone(tracked.app.bundleIdentifier) {
             for (key, window) in tracked.windows {
                 guard let frame = window.frame else { continue }
                 windows.append(.init(id: window.id, pid: pid, frame: frame, isCurrent: window.isCurrent))

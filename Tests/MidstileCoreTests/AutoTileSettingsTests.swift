@@ -68,4 +68,37 @@ final class AutoTileSettingsTests: XCTestCase {
         // Assert
         XCTAssertEqual(decoded, settings)
     }
+
+    func testAnAppIsLeftAloneUntilItIsTakenOffTheList() throws {
+        // Arrange
+        var settings = AutoTileSettings()
+        settings["a"].isOn = true
+
+        // Act
+        settings.setLeftAlone(true, .init(id: "com.example.music", name: "music"))
+        settings.setLeftAlone(true, .init(id: "com.example.calculator", name: "Calculator"))
+        settings.setLeftAlone(true, .init(id: "com.example.music", name: "Music"))
+
+        // Assert
+        XCTAssertEqual(settings.appsLeftAlone.map(\.name), ["Calculator", "Music"])
+        XCTAssertTrue(settings.leavesAlone("com.example.music"))
+        XCTAssertFalse(settings.leavesAlone("com.example.other"))
+        XCTAssertFalse(settings.leavesAlone(nil))
+        let decoded = try JSONDecoder().decode(AutoTileSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(decoded, settings)
+
+        settings.setLeftAlone(false, .init(id: "com.example.music", name: "Music"))
+        XCTAssertFalse(settings.leavesAlone("com.example.music"))
+        XCTAssertTrue(settings.leavesAlone("com.example.calculator"))
+        XCTAssertTrue(settings["a"].isOn)
+    }
+
+    func testSettingsStoredBeforeAppsCouldBeLeftAloneAreRead() throws {
+        // What 0.11.0 wrote.
+        let data = Data(#"{"displays":{"A":{"isOn":true,"avoidsNotifications":true},"B":{"isOn":false,"avoidsNotifications":false}}}"#.utf8)
+        let settings = try JSONDecoder().decode(AutoTileSettings.self, from: data)
+        XCTAssertEqual(settings["A"], .init(isOn: true, avoidsNotifications: true))
+        XCTAssertFalse(settings["B"].isOn)
+        XCTAssertEqual(settings.appsLeftAlone, [])
+    }
 }
