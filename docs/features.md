@@ -104,6 +104,10 @@ the **Auto Tile** button of the Command panel (hold it down, or click its corner
 window by its title bar onto another tile to make the two change places. **Keep the notification area free** leaves a
 strip along the right edge for macOS's notifications.
 
+To keep the windows of an app out of it, such as a calculator or a music player, add the app under **Apps left alone** in
+the **Auto Tile…** window, or point at its window and choose **Leave … Alone** in the menu of the **Auto Tile** button.
+The other windows then share the space.
+
 **Gentle Arrange** (⌃⌥G) moves the windows to the corners and edges of the display without changing their size, so
 that as much of each window as possible can be seen. Two to four windows go to the corners nearest to them; with
 more, the others are spread along the edges where their title bars stay visible. No window hides the title bar of
@@ -113,7 +117,7 @@ another one.
 
 **Restore Previous Position** (⌃⌥⌫, or Z in the Command panel) puts back everything the last action moved: one window
 after Left Half, all of them after Tile Windows. Use it again to go back to the arrangement. Windows you moved
-yourself after the action stay where they are, and so do windows in full screen and those on a display with Auto Tile.
+yourself after the action stay where they are, and so do windows in full screen and those Auto Tile keeps on a tile.
 
 ## Keep the screen awake for a set time
 

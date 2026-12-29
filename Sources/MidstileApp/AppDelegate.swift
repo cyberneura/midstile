@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         /// The display by its settings key.
         case toggleAutoTile(String)
         case setAutoTile(String, AutoTileSettings.Mode)
+        case toggleLeftAlone(AutoTileSettings.App, displayKey: String?)
         case showAutoTileSettings
         case showShortcuts
     }
@@ -357,6 +358,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .setAutoTile(let key, let mode):
             autoTile.update { $0[key].mode = mode }
             showAutoTileToast(for: key)
+        case .toggleLeftAlone(let app, let displayKey):
+            let isLeftAlone = !autoTile.settings.leavesAlone(app.id)
+            autoTile.update { $0.setLeftAlone(isLeftAlone, app) }
+            showAutoTileToast(isLeftAlone ? "Leaves \(app.name) Alone" : "Includes \(app.name)", for: displayKey)
         case .showAutoTileSettings:
             autoTileWindow.show()
         case .showShortcuts:
@@ -377,8 +382,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The panel closes with the choice, and with few windows on the display
     /// nothing else may be seen to change.
     private func showAutoTileToast(for key: String) {
+        showAutoTileToast(autoTile.settings[key].mode.title, for: key)
+    }
+
+    private func showAutoTileToast(_ text: String, for key: String?) {
         guard let screen = NSScreen.screens.first(where: { Displays.key(of: $0) == key }) else { return }
-        toast.show("Auto Tile: \(autoTile.settings[key].mode.title)", on: screen)
+        toast.show("Auto Tile: \(text)", on: screen)
     }
 
     @objc private func openAccessibilitySettings() {
@@ -498,6 +507,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             isMirroring: DisplayMirroring.isMirroring(online),
             autoTile: session.displays.first { Displays.key(of: $0.screen) == session.displayKey }
                 .map { ($0.number, autoTile.settings[Displays.key(of: $0.screen)].mode) },
+            autoTileApp: app.flatMap { AutoTile.app($0) }.map { ($0, autoTile.settings.leavesAlone($0.id)) },
             displays: session.displays.compactMap { display in
                 display.id.map {
                     ActionPanel.Display(number: display.number, name: display.screen.localizedName, id: $0, frame: display.frame)
@@ -549,6 +559,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .item(.showDisplayNumbers): return .showDisplayNumbers
         case .item(.toggleDisplayMirroring): return .toggleDisplayMirroring
         case .autoTile(let mode): return displayKey.map { .setAutoTile($0, mode) }
+        case .toggleLeftAlone(let app): return .toggleLeftAlone(app, displayKey: displayKey)
         case .item(.toggleAutoTile): return displayKey.map(MenuCommand.toggleAutoTile)
         case .item(.preventScreenSaver): return .preventScreenSaver
         case .item(.preventScreenSaverForLimitedTime): return .preventScreenSaverForLimitedTime

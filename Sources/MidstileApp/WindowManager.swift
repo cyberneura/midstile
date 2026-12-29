@@ -65,8 +65,8 @@ final class WindowManager {
     var isBusy: Bool { unfinished > 0 }
     /// Called when the last action is done.
     var onIdle: (() -> Void)?
-    /// Whether Auto Tile is on for a display.
-    var isAutoTiled: ((NSScreen) -> Bool)?
+    /// Whether Auto Tile keeps the windows of an app tiled on a display.
+    var isAutoTiled: ((NSScreen, pid_t) -> Bool)?
 
     /// What the last action that moved something moved, in one go however
     /// many windows it were. `RestorePoint` names them by their index.
@@ -162,7 +162,7 @@ final class WindowManager {
             states[move.index] = RestorePoint.Window(
                 frame: frame,
                 isAway: isHidden || window.isMinimized || window.isFullScreen,
-                isAutoTiled: index.map { isAutoTiled?(displays[$0]) ?? false } ?? false
+                isAutoTiled: index.map { isAutoTiled?(displays[$0], window.pid) ?? false } ?? false
             )
         }
         let targets = point.targets(for: states, in: screens, separateSpaces: NSScreen.screensHaveSeparateSpaces)
