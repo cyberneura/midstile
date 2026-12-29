@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case toggleAutoTile(String)
         case setAutoTile(String, AutoTileSettings.Mode)
         case showAutoTileSettings
+        case showShortcuts
     }
 
     /// Captured before the panel opens: the panel covers the window it is
@@ -33,7 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let windowManager = WindowManager()
     private lazy var autoTile = AutoTile(windowManager: windowManager)
     private lazy var autoTileWindow = AutoTileWindow(autoTile: autoTile)
-    private let hotKeys = HotKeyCenter()
+    private lazy var shortcuts = Shortcuts { [weak self] action in
+        guard let self else { return }
+        self.windowManager.perform(.action(action), target: .focusedWindow(pid: self.frontmostTargetPID()))
+    }
+    private lazy var shortcutsWindow = ShortcutsWindow(shortcuts: shortcuts)
     private let chordKeyboard = ChordKeyboard()
     private let displayNumbers = DisplayNumbers()
     private let toast = Toast()
@@ -73,16 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         autoTile.onChange = { [weak self] in self?.autoTileWindow.reload() }
         autoTile.refresh()
 
-        hotKeys.onPress = { [weak self] action in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.windowManager.perform(.action(action), target: .focusedWindow(pid: self.frontmostTargetPID()))
-            }
-        }
-        let failed = hotKeys.registerDefaults()
-        if !failed.isEmpty {
-            logger.error("shortcuts not registered: \(failed.map(\.rawValue).joined(separator: ", "), privacy: .public)")
-        }
+        shortcuts.register()
 
         // Prompts on first launch. The ⌘+⌘ monitor only receives key events
         // once access is granted, so it is installed when it is.
@@ -187,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if trusted { access.state = .on }
         menu.addItem(access)
         accessibilityItem = access
+        menu.addItem(commandItem(title: "Keyboard Shortcuts…", command: .showShortcuts, key: ""))
         if Self.isPackagedApp {
             let status = StartAtLogin.status
             let login = NSMenuItem(
@@ -225,13 +222,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.addItem(.separator())
             }
             lastGroup = action.group
-            let hotKey = action.defaultHotKey
+            let hotKey = shortcuts.workingHotKey(for: action)
             let item = commandItem(
                 title: action.title,
                 command: .window(.action(action)),
-                key: hotKey.menuKeyEquivalent
+                key: hotKey?.menuKeyEquivalent ?? ""
             )
-            item.keyEquivalentModifierMask = Self.modifierFlags(hotKey.modifiers)
+            item.keyEquivalentModifierMask = Self.modifierFlags(hotKey?.modifiers ?? [])
             menu.addItem(item)
             if action == .tileWindows {
                 let settings = commandItem(title: "Auto Tile…", command: .showAutoTileSettings, key: "")
@@ -362,6 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showAutoTileToast(for: key)
         case .showAutoTileSettings:
             autoTileWindow.show()
+        case .showShortcuts:
+            shortcutsWindow.show()
         }
     }
 
@@ -493,6 +492,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             appIcon: app?.icon,
             windowFound: windowFound,
             rows: PanelLayout.rows(screenSaver: screenSaverBlocker.session, canMirror: online.count > 1, notificationsHidden: session.notificationsHidden, now: Date()),
+            shortcuts: Dictionary(uniqueKeysWithValues: WindowAction.allCases.compactMap { action in
+                shortcuts.workingHotKey(for: action).map { (action, $0) }
+            }),
             isMirroring: DisplayMirroring.isMirroring(online),
             autoTile: session.displays.first { Displays.key(of: $0.screen) == session.displayKey }
                 .map { ($0.number, autoTile.settings[Displays.key(of: $0.screen)].mode) },

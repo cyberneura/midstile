@@ -46,7 +46,7 @@ its app, so you can see which window will move. The panel opens only after the A
 
 ![The menu bar menu with every action and its shortcut](images/menu.png)
 
-Every action is in the menu bar menu, and the window actions have a global shortcut with Control + Option:
+Every action is in the menu bar menu, and the window actions have a global shortcut. These are the defaults:
 
 | Action | Shortcut |
 | --- | --- |
@@ -61,8 +61,11 @@ Every action is in the menu bar menu, and the window actions have a global short
 | Restore Previous Position | ⌃⌥⌫ |
 
 There are only halves, not quarters, by design. A half is the half of the area below the menu bar and beside the
-Dock. Shortcuts cannot be changed yet. A shortcut that another app already uses is skipped; the action is still in
-the menu.
+Dock.
+
+**Keyboard Shortcuts…** in the menu bar menu changes these shortcuts. Click one and type the new keys, or clear its
+checkbox to switch it off. The window tells you when another action already has the keys, and when macOS
+refuses them because another app holds them for itself alone. **Restore Defaults** puts everything back. The keys of the Command panel stay as they are.
 
 ## Use macOS Split View for halves
 

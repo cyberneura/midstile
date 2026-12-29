@@ -133,15 +133,11 @@ final class PanelButton: PanelControl {
     /// Drawn as switched on, for an action that toggles a state.
     private let isOn: Bool
 
-    init(origin: CGPoint, item: PanelItem, isOn: Bool) {
+    init(origin: CGPoint, item: PanelItem, isOn: Bool, hotKey: HotKey?) {
         self.item = item
         self.isOn = isOn
         super.init(frame: CGRect(origin: origin, size: Self.size), title: item.title)
-        if case .action(let action) = item {
-            toolTip = "\(item.title) (\(action.defaultHotKey.displayString))"
-        } else {
-            toolTip = item.title
-        }
+        toolTip = hotKey.map { "\(item.title) (\($0.displayString))" } ?? item.title
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -370,11 +366,14 @@ final class PanelContentView: NSView {
         case .buttons(let items):
             var x = area.minX
             for item in items {
+                var hotKey: HotKey?
+                if case .action(let action) = item { hotKey = content.shortcuts[action] }
                 let button = PanelButton(
                     origin: CGPoint(x: x, y: top),
                     item: item,
                     isOn: (item == .toggleDisplayMirroring && content.isMirroring)
-                        || (item == .toggleAutoTile && (content.autoTile?.mode ?? .off) != .off)
+                        || (item == .toggleAutoTile && (content.autoTile?.mode ?? .off) != .off),
+                    hotKey: hotKey
                 )
                 button.isEnabled = content.windowFound || !item.needsWindow
                 button.onPress = { [weak self] in self?.onChoose?(.item(item)) }
