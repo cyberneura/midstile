@@ -19,13 +19,14 @@ public struct RestorePoint: Equatable, Sendable {
     /// A window as it is when it is to be put back.
     public struct Window: Equatable, Sendable {
         public var frame: CGRect
-        public var isFullScreen: Bool
+        /// In full screen, minimized, or of a hidden app.
+        public var isAway: Bool
         /// Whether Auto Tile keeps it on a tile, and would move it back there.
         public var isAutoTiled: Bool
 
-        public init(frame: CGRect, isFullScreen: Bool = false, isAutoTiled: Bool = false) {
+        public init(frame: CGRect, isAway: Bool = false, isAutoTiled: Bool = false) {
             self.frame = frame
-            self.isFullScreen = isFullScreen
+            self.isAway = isAway
             self.isAutoTiled = isAutoTiled
         }
     }
@@ -64,7 +65,7 @@ public struct RestorePoint: Equatable, Sendable {
     }
 
     /// The windows to put back, and where. Left out are windows that are gone,
-    /// in full screen or kept on a tile, and those that are no longer where
+    /// away (as for the other actions on many windows) or kept on a tile, and those that are no longer where
     /// the action left them: the user has moved them since.
     ///
     /// - Parameter windows: the windows as they are now, by index; no entry
@@ -76,7 +77,7 @@ public struct RestorePoint: Equatable, Sendable {
         tolerance: CGFloat = defaultTolerance
     ) -> [Target] {
         moves.compactMap { move in
-            guard let window = windows[move.index], !window.isFullScreen, !window.isAutoTiled,
+            guard let window = windows[move.index], !window.isAway, !window.isAutoTiled,
                   window.frame.edgeDeviation(from: move.after) <= tolerance
             else { return nil }
             return destination(of: move.before, in: screens, separateSpaces: separateSpaces)

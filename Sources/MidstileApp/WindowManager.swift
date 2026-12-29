@@ -126,10 +126,11 @@ final class WindowManager {
 
     // MARK: - Restoring
 
-    /// Called when an action has moved windows, with where they and which the
-    /// displays were before it. The frames they ended up with are read, not taken from what was
-    /// asked for: an app may refuse a size, and a window that is not where it
-    /// was left counts as moved by the user. Returns whether any moved.
+    /// Called when an action has moved windows, with their frames and the
+    /// displays from before it. Where the windows ended up is read, not taken
+    /// from what was asked for: an app may refuse a size, and a window that is
+    /// not where it was left counts as moved by the user. Returns whether any
+    /// moved.
     @discardableResult
     private func remember(_ windows: [AXWindow], before: [CGRect], on screens: [Screen]) async -> Bool {
         // Some apps apply a move a moment after they accepted it.
@@ -156,9 +157,11 @@ final class WindowManager {
         for (move, frame) in zip(point.moves, frames) {
             guard let frame else { continue }
             let index = ScreenLayout.screenIndex(for: frame, in: screens)
+            let window = windows[move.index]
+            let isHidden = NSRunningApplication(processIdentifier: window.pid)?.isHidden ?? true
             states[move.index] = RestorePoint.Window(
                 frame: frame,
-                isFullScreen: windows[move.index].isFullScreen,
+                isAway: isHidden || window.isMinimized || window.isFullScreen,
                 isAutoTiled: index.map { isAutoTiled?(displays[$0]) ?? false } ?? false
             )
         }

@@ -61,7 +61,7 @@ final class RestorePointTests: XCTestCase {
         XCTAssertEqual(rounded.map(\.index), [0, 1])
     }
 
-    func testClosedFullScreenAndAutoTiledWindowsAreLeftAlone() throws {
+    func testClosedAwayAndAutoTiledWindowsAreLeftAlone() throws {
         // Arrange
         let before = (0..<4).map { CGRect(x: 100 * $0, y: 100, width: 700, height: 500) }
         let after = before.map { $0.offsetBy(dx: 50, dy: 50) }
@@ -69,7 +69,7 @@ final class RestorePointTests: XCTestCase {
 
         // Act
         let result = targets(point, [
-            1: .init(frame: after[1], isFullScreen: true),
+            1: .init(frame: after[1], isAway: true),
             2: .init(frame: after[2], isAutoTiled: true),
             3: .init(frame: after[3])
         ])
