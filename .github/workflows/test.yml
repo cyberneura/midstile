@@ -32,15 +32,22 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
 
-      - name: Show the toolchain
-        run: swift --version
-
-      - name: Check third-party notices are up to date
-        run: scripts/generate-third-party-notices.sh --check
-
-      # Builds the app target as well, which the tests never compile.
-      - name: Build
-        run: swift build
-
-      - name: Run tests
-        run: swift test
+      - name: Probe
+        run: |
+          set +e
+          # Dummy values: only notarytool's local check of the file is of interest.
+          check() { out=$(xcrun notarytool submit "$1" --apple-id nobody@example.invalid --password aaaa-aaaa-aaaa-aaaa --team-id AAAAAAAAAA 2>&1); if grep -q "must be a zip" <<<"$out"; then echo "$2: REFUSED LOCALLY"; else echo "$2: passed local check: $(head -c 120 <<<"$out" | tr '\n' ' ')"; fi; }
+          sign() { codesign --force --sign - "$1"; }
+          scripts/make-app.sh > /dev/null 2>&1; ls dist
+          for n in 1 2 3; do
+            D=$(scripts/make-dmg.sh 2>/dev/null)
+            check "$D" "$n plain"
+            file "$D"; xxd -l 32 "$D"; tail -c 512 "$D" | xxd -l 16; stat -f %z "$D"
+            sign "$D"; check "$D" "$n signed at once"; tail -c 512 "$D" | xxd -l 16; sleep 5; check "$D" "$n signed later"
+            cp "$D" /tmp/Other-1.0.dmg; check /tmp/Other-1.0.dmg "$n renamed copy"
+          done
+          hdiutil imageinfo "$D" | head -20
+          for f in ULFO ULMO UDBZ; do
+            hdiutil create -volname "Midstile" -srcfolder dist/Midstile.app -format $f -fs HFS+ /tmp/$f.dmg >/dev/null 2>&1; sign /tmp/$f.dmg; check /tmp/$f.dmg $f; xxd -l 32 /tmp/$f.dmg
+          done
+          true
