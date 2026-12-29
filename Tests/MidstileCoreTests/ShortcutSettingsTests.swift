@@ -135,6 +135,7 @@ final class ShortcutSettingsTests: XCTestCase {
         XCTAssertEqual(HotKey(keyCode: 90, modifiers: .option, character: nil)?.displayString, "⌥F20")
         XCTAssertEqual(HotKey(keyCode: 126, modifiers: [.control, .option], character: "\u{F700}")?.displayString, "⌃⌥↑")
         XCTAssertEqual(HotKey(keyCode: 49, modifiers: .command, character: " ")?.displayString, "⌘Space")
+        XCTAssertEqual(HotKey(keyCode: 83, modifiers: .command, character: "1")?.displayString, "⌘Keypad 1")
     }
 
     func testKeyPressesThatCannotBeShortcuts() {

@@ -20,6 +20,15 @@ extension HotKey {
             116: ("⇞", "\u{F72C}"),
             121: ("⇟", "\u{F72D}")
         ]
+        // Told apart from the same characters in the other rows, which are
+        // keys of their own.
+        let keypad: [UInt32: String] = [
+            65: ".", 67: "*", 69: "+", 75: "/", 78: "-", 81: "=",
+            82: "0", 83: "1", 84: "2", 85: "3", 86: "4", 87: "5", 88: "6", 89: "7", 91: "8", 92: "9"
+        ]
+        for (code, character) in keypad {
+            keys[code] = ("Keypad \(character)", character)
+        }
         // F1 to F20. Their key codes follow no order; their characters do.
         let functionKeys: [UInt32] = [
             122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90
