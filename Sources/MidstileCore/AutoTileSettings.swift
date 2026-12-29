@@ -71,8 +71,9 @@ public struct AutoTileSettings: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         displays = try container.decode([String: Display].self, forKey: .displays)
-        // Not in what versions up to 0.14 stored.
-        appsLeftAlone = try container.decodeIfPresent([App].self, forKey: .appsLeftAlone) ?? []
+        // Not in what versions up to 0.14 stored. The displays are kept
+        // whatever is wrong with it.
+        appsLeftAlone = (try? container.decode([App].self, forKey: .appsLeftAlone)) ?? []
     }
 
     public subscript(key: String) -> Display {

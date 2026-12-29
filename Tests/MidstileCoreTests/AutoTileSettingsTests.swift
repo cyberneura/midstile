@@ -101,4 +101,11 @@ final class AutoTileSettingsTests: XCTestCase {
         XCTAssertFalse(settings["B"].isOn)
         XCTAssertEqual(settings.appsLeftAlone, [])
     }
+
+    func testAnUnreadableAppListDoesNotCostTheDisplays() throws {
+        let data = Data(#"{"displays":{"A":{"isOn":true,"avoidsNotifications":false}},"appsLeftAlone":[{"id":"a"}]}"#.utf8)
+        let settings = try JSONDecoder().decode(AutoTileSettings.self, from: data)
+        XCTAssertTrue(settings["A"].isOn)
+        XCTAssertEqual(settings.appsLeftAlone, [])
+    }
 }

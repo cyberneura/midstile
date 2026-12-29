@@ -16,6 +16,15 @@ final class AutoTileWindow: NSObject, NSMenuDelegate {
     )
     /// The settings keys of the listed displays; a switch's tag is an index.
     private var keys: [String] = []
+    /// The listed apps; a Remove button's tag is an index.
+    private var apps: [AutoTileSettings.App] = []
+    /// With more apps than this the list scrolls.
+    private static let visibleApps = 6
+
+    /// Starts at the top in a scroll view.
+    private final class FlippedStackView: NSStackView {
+        override var isFlipped: Bool { true }
+    }
 
     init(autoTile: AutoTile) {
         self.autoTile = autoTile
@@ -120,7 +129,8 @@ final class AutoTileWindow: NSObject, NSMenuDelegate {
             """)
         help.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         help.preferredMaxLayoutWidth = 440
-        let rows = autoTile.settings.appsLeftAlone.enumerated().map { index, app in
+        apps = autoTile.settings.appsLeftAlone
+        let rows = apps.enumerated().map { index, app in
             let remove = NSButton(title: "Remove", target: self, action: #selector(removeApp(_:)))
             remove.controlSize = .small
             remove.tag = index
@@ -134,13 +144,37 @@ final class AutoTileWindow: NSObject, NSMenuDelegate {
         add.addItem(withTitle: "Add App…")
         add.menu?.delegate = self
         var views: [NSView] = [title, help]
-        views.append(contentsOf: rows)
+        if rows.count > Self.visibleApps {
+            views.append(scrolling(rows))
+        } else {
+            views.append(contentsOf: rows)
+        }
         views.append(add)
-        let apps = NSStackView(views: views)
-        apps.orientation = .vertical
-        apps.alignment = .leading
-        apps.spacing = 8
-        return apps
+        let section = NSStackView(views: views)
+        section.orientation = .vertical
+        section.alignment = .leading
+        section.spacing = 8
+        return section
+    }
+
+    private func scrolling(_ rows: [NSView]) -> NSView {
+        let list = FlippedStackView(views: rows)
+        list.orientation = .vertical
+        list.alignment = .leading
+        list.spacing = 8
+        list.translatesAutoresizingMaskIntoConstraints = false
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.documentView = list
+        NSLayoutConstraint.activate([
+            scroll.widthAnchor.constraint(equalToConstant: 440),
+            scroll.heightAnchor.constraint(equalToConstant: 160),
+            list.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            list.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            list.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
+        ])
+        return scroll
     }
 
     /// The running apps, as they are when the list is opened.
@@ -148,7 +182,10 @@ final class AutoTileWindow: NSObject, NSMenuDelegate {
         MainActor.assumeIsolated {
             while menu.numberOfItems > 1 { menu.removeItem(at: 1) }
             // Several copies of an app share an identifier.
-            let running = Set(NSWorkspace.shared.runningApplications.compactMap { AutoTile.app($0) })
+            let running = Dictionary(
+                NSWorkspace.shared.runningApplications.compactMap { AutoTile.app($0) }.map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            ).values
                 .filter { !autoTile.settings.leavesAlone($0.id) }
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             for app in running {
@@ -182,7 +219,7 @@ final class AutoTileWindow: NSObject, NSMenuDelegate {
     }
 
     @objc private func removeApp(_ sender: NSButton) {
-        let app = autoTile.settings.appsLeftAlone[sender.tag]
+        let app = apps[sender.tag]
         autoTile.update { $0.setLeftAlone(false, app) }
     }
 

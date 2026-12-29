@@ -116,6 +116,8 @@ final class AutoTile {
         if let data = try? JSONEncoder().encode(settings) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
         }
+        // What is known of an app that did not answer can be out of date.
+        if settings.appsLeftAlone != old.appsLeftAlone { readAllApps() }
         refresh()
         onChange?()
     }
@@ -273,7 +275,9 @@ final class AutoTile {
     /// ask the app anything.
     private func received(_ name: String, from element: AXUIElement) {
         guard isRunning, let pid = AX.pid(of: element), let tracked = apps[pid] else { return }
-        if name == kAXWindowMovedNotification || name == kAXWindowResizedNotification {
+        // A window that is left alone has no tile to change.
+        if name == kAXWindowMovedNotification || name == kAXWindowResizedNotification,
+           !settings.leavesAlone(tracked.app.bundleIdentifier) {
             if Self.isMouseDown {
                 dragged[ElementKey(element: element)] = pid
                 waitForMouseUp()
