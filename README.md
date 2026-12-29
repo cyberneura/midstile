@@ -106,7 +106,7 @@ These are the defaults. **Keyboard Shortcuts…** in the menu bar menu lists the
 
 - Click a shortcut and type the new keys. They need Control, Option or Command. Keys another action already has are refused, naming that action.
 - Clear the checkbox to switch a shortcut off; the keys then reach the frontmost app. **Restore Defaults** puts everything back.
-- A shortcut that could not be registered because another app holds the keys says so in its row, and the menu bar menu does not show it. The action itself is still available from the menus.
+- A shortcut that could not be registered says so in its row, and the menu bar menu does not show it. The action itself is still available from the menus. macOS reports keys as taken only when the other app holds them exclusively; when both apps react to the same keys, change or switch off one of them.
 
 Changes take effect at once and are kept when Midstile quits. The two Command keys that open the panel and the panel's own keys cannot be changed.
 

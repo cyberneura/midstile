@@ -64,8 +64,8 @@ There are only halves, not quarters, by design. A half is the half of the area b
 Dock.
 
 **Keyboard Shortcuts…** in the menu bar menu changes these shortcuts. Click one and type the new keys, or clear its
-checkbox to switch it off. The window tells you when another action already has the keys, or when another app holds
-them. **Restore Defaults** puts everything back. The keys of the Command panel stay as they are.
+checkbox to switch it off. The window tells you when another action already has the keys, and when macOS
+refuses them because another app holds them for itself alone. **Restore Defaults** puts everything back. The keys of the Command panel stay as they are.
 
 ## Use macOS Split View for halves
 

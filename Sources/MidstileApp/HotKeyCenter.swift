@@ -79,7 +79,8 @@ final class HotKeyCenter {
             Self.carbonModifiers(hotKey.modifiers),
             hotKeyID,
             GetApplicationEventTarget(),
-            0,
+            // Without it another app's hold on the keys is never reported.
+            OptionBits(kEventHotKeyExclusive),
             &ref
         )
         guard status == noErr, let ref else {
