@@ -26,7 +26,6 @@ fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/midstile-notarize.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
-SUBMIT_OPTIONS=()
 case "$TARGET" in
   *.app)
     [ -d "$TARGET/Contents" ] || { echo "Error: not an app bundle: $TARGET" >&2; exit 1; }
@@ -35,13 +34,7 @@ case "$TARGET" in
     ;;
   *.dmg)
     [ -f "$TARGET" ] || { echo "Error: no such dmg: $TARGET" >&2; exit 1; }
-    # notarytool's own check of the file type refused good, signed dmgs of
-    # 0.15.0 three times in a row ("must be ... UDIF disk image"). The image is
-    # verified here instead and that check skipped; Apple still examines the
-    # upload, and anything but "Accepted" fails below.
-    hdiutil verify "$TARGET" >&2
     SUBMIT="$TARGET"
-    SUBMIT_OPTIONS=(--force)
     ;;
   *)
     echo "Error: expected an .app or a .dmg: $TARGET" >&2
@@ -52,8 +45,7 @@ esac
 # A non-zero submit must not end the script before the notarization log, which
 # says why a submission was rejected, has been printed.
 rc=0
-result=$(xcrun notarytool submit "$SUBMIT" ${SUBMIT_OPTIONS[@]+"${SUBMIT_OPTIONS[@]}"} \
-  "${NOTARY_AUTH[@]}" --wait --output-format json) || rc=$?
+result=$(xcrun notarytool submit "$SUBMIT" "${NOTARY_AUTH[@]}" --wait --output-format json) || rc=$?
 echo "$result"
 status=$(echo "$result" | plutil -extract status raw -o - - 2>/dev/null || true)
 if [ "$rc" -ne 0 ] || [ "$status" != "Accepted" ]; then
